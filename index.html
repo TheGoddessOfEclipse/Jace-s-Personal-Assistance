@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -66,6 +66,9 @@
         <span class="tab-num">03</span> 活動提醒平台
         <span id="eventAlertBadge" class="alert-dot hidden" title="有即將到來的提醒活動"></span>
       </button>
+      <button type="button" class="nav-tab" data-tab="note">
+        <span class="tab-num">04</span> 線上筆記本
+      </button>
     </nav>
   </header>
 
@@ -115,6 +118,7 @@
             <button type="button" class="btn-ghost-sm" data-jump-tab="teaching">教學進度</button>
             <button type="button" class="btn-ghost-sm" data-jump-tab="todo">待辦事項</button>
             <button type="button" class="btn-ghost-sm" data-jump-tab="event">活動提醒</button>
+            <button type="button" class="btn-ghost-sm" data-jump-tab="note">線上筆記本</button>
           </div>
         </div>
 
@@ -342,7 +346,9 @@
             </div>
             <div class="field">
               <label for="todoSource">任務來源</label>
-              <select id="todoSource"></select>
+              <div class="source-picker" data-source-picker="todoSource">
+                <input type="hidden" id="todoSource" />
+              </div>
             </div>
             <div class="field">
               <label for="todoContent">具體事項內容</label>
@@ -482,6 +488,34 @@
           </div>
         </div>
       </div>
+    </section>
+    <!-- ==================== 第四部分：線上筆記本 ==================== -->
+    <section id="tab-note" class="tab-panel">
+      <div class="card note-toolbar-card">
+        <div class="note-toolbar-head">
+          <div class="note-toolbar-title">
+            <h2>線上筆記本</h2>
+            <span id="noteTotalCount" class="count-pill">0</span>
+          </div>
+          <div class="note-toolbar-actions">
+            <button type="button" id="openNoteSourceModalBtn" class="btn-ghost-sm">⚙ 管理來源</button>
+            <button type="button" id="addNoteBtn" class="btn-primary">＋ 新增筆記</button>
+          </div>
+        </div>
+
+        <div class="note-search-bar">
+          <select id="noteFilterSource" aria-label="篩選筆記來源">
+            <option value="all">全部來源</option>
+          </select>
+          <div class="note-date-filter-wrap">
+            <input type="date" id="noteFilterDate" aria-label="依日期搜尋" title="依輸入日期篩選" />
+            <button type="button" id="clearNoteDateBtn" class="note-clear-date-btn hidden" title="清除日期篩選">&times;</button>
+          </div>
+          <input type="text" id="noteSearchInput" class="note-keyword-input" placeholder="搜尋主旨、內容或來源關鍵字..." />
+        </div>
+      </div>
+
+      <div id="noteList" class="note-grid"></div>
     </section>
   </main>
 
@@ -641,7 +675,9 @@
           </div>
           <div class="field">
             <label for="editTodoSource">任務來源</label>
-            <select id="editTodoSource"></select>
+            <div class="source-picker" data-source-picker="editTodoSource">
+              <input type="hidden" id="editTodoSource" />
+            </div>
           </div>
         </div>
         <div class="field">
@@ -884,6 +920,70 @@
     </div>
   </div>
 
+  <!-- ==================== Modal：文青筆記本（新增／閱讀／編輯） ==================== -->
+  <div id="noteModal" class="modal-backdrop hidden">
+    <div id="noteModalCard" class="modal-card note-book-card">
+      <div class="note-book-ribbon" aria-hidden="true"></div>
+      <div class="modal-header note-book-header">
+        <span id="noteModalHeading" class="note-book-kicker">NOTEBOOK ENTRY</span>
+        <button type="button" class="modal-close" data-close="noteModal">&times;</button>
+      </div>
+      <div class="modal-body note-book-body">
+        <input type="hidden" id="editNoteId" />
+        <div class="note-book-meta-row">
+          <div class="field">
+            <label for="noteDate">日期</label>
+            <input type="date" id="noteDate" />
+          </div>
+          <div class="field">
+            <label>筆記來源（右鍵或長按可改色）</label>
+            <div class="source-picker" data-source-picker="noteSource">
+              <input type="hidden" id="noteSource" />
+            </div>
+          </div>
+        </div>
+        <div class="note-book-title-wrap">
+          <input type="text" id="noteTitle" class="note-book-title-input" placeholder="寫下這篇筆記的主旨..." />
+        </div>
+        <div class="note-book-paper-wrap">
+          <textarea id="noteContent" class="note-book-textarea" placeholder="在此記錄靈感、會議摘要、教學隨筆或待查事項..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer space-between note-book-footer">
+        <div class="btn-group">
+          <button type="button" id="deleteNoteBtn" class="btn-danger hidden">刪除筆記</button>
+          <button type="button" id="duplicateNoteBtn" class="btn-ghost hidden">❐ 建立副本</button>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="noteModal">取消</button>
+          <button type="button" id="saveNoteBtn" class="btn-primary">儲存筆記</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：來源代表色選擇器（右鍵／長按觸發） ==================== -->
+  <div id="sourceColorModal" class="modal-backdrop source-color-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="sourceColorModalTitle">調整來源代表色</h3>
+        <button type="button" class="modal-close" data-close="sourceColorModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="sourceColorTargetId" />
+        <p class="hint">點選色票將立即同步套用至「待辦事項」與「線上筆記本」：</p>
+        <div id="sourceColorSwatches" class="source-color-grid"></div>
+        <div class="source-custom-color-row">
+          <span>自訂其他顏色</span>
+          <input type="color" id="sourceCustomColorInput" value="#5B6E5C" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" data-close="sourceColorModal">完成</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== 全螢幕課表總覽模式 ==================== -->
   <div id="scheduleOverviewOverlay" class="overview-overlay hidden" role="dialog" aria-modal="true" aria-label="全螢幕課表總覽">
     <div class="overview-topbar">
@@ -914,6 +1014,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=25"></script>
+  <script src="script.js?v=26"></script>
 </body>
 </html>

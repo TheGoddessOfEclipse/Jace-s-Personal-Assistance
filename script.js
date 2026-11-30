@@ -116,7 +116,8 @@
         { id: 'src_self', name: '個人事項', color: '#9C8265' }
       ],
       todos: [],
-      events: []
+      events: [],
+      notes: []
     };
   }
 
@@ -398,7 +399,16 @@
       snoozeUntil: e.snoozeUntil || null
     }));
 
-    return { secretary, teaching, sources, todos, events };
+    const notes = toArray(parsed.notes).map(n => ({
+      id: n.id || uid('note'),
+      title: n.title || '',
+      date: n.date || getTodayStr(),
+      sourceId: n.sourceId || sources[0].id,
+      content: n.content || '',
+      updatedAt: n.updatedAt || n.date || getTodayStr()
+    }));
+
+    return { secretary, teaching, sources, todos, events, notes };
   }
 
   function normalizeDailyStates(targetState) {
@@ -3279,6 +3289,7 @@
       renderSourceOptions();
       renderSourceManager();
       renderTodos();
+      renderNotes(); // ◀ 補這一行在這裡
       renderBriefing();
       showToast(`已新增來源「${name}」`);
     });
@@ -3349,27 +3360,264 @@
     return state.sources.find(s => s.id === sourceId) || { name: '未分類', color: '#8C857D' };
   }
 
-  function renderSourceOptions() {
-    const selects = [
-      document.getElementById('todoSource'),
-      document.getElementById('editTodoSource')
-    ];
-    selects.forEach(sel => {
-      if (!sel) return;
-      const prev = sel.value;
-      sel.innerHTML = state.sources
-        .map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
-        .join('');
-      if (state.sources.some(s => s.id === prev)) sel.value = prev;
+  const SOURCE_COLOR_PRESETS = [
+    '#5B6E5C', '#C27A63', '#6E7F91', '#9C8265',
+    '#B57B84', '#B9985A', '#7B7493', '#4F7772',
+    '#7D8B64', '#A66353', '#667580', '#6E665E'
+  ];
+
+  function openSourceColorModal(sourceId) {
+    const src = state.sources.find(s => s.id === sourceId);
+    if (!src) return;
+    const titleEl = document.getElementById('sourceColorModalTitle');
+    const targetEl = document.getElementById('sourceColorTargetId');
+    const swatchesEl = document.getElementById('sourceColorSwatches');
+    const customInput = document.getElementById('sourceCustomColorInput');
+    if (!swatchesEl || !targetEl) return;
+
+    if (titleEl) titleEl.textContent = `調整「${src.name}」代表色`;
+    targetEl.value = src.id;
+    if (customInput) customInput.value = src.color || '#5B6E5C';
+
+    swatchesEl.innerHTML = '';
+    SOURCE_COLOR_PRESETS.forEach(colorHex => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `source-color-btn${(src.color || '').toLowerCase() === colorHex.toLowerCase() ? ' is-active' : ''}`;
+      btn.style.backgroundColor = colorHex;
+      btn.title = colorHex;
+      btn.addEventListener('click', () => {
+        applySourceColorChange(src.id, colorHex);
+        closeModal('sourceColorModal');
+      });
+      swatchesEl.appendChild(btn);
     });
 
-    const filterSel = document.getElementById('todoFilterSource');
-    if (filterSel) {
+    openModal('sourceColorModal');
+  }
+
+  function applySourceColorChange(sourceId, newColor) {
+    const src = state.sources.find(s => s.id === sourceId);
+    if (!src || !newColor) return;
+    src.color = newColor;
+    saveState();
+    renderSourceOptions();
+    renderSourceManager();
+    renderTodos();
+    renderNotes();
+    renderBriefing();
+    updateNoteModalRibbon();
+    showToast(`已更新「${src.name}」的代表顏色`);
+  }
+
+  function closeAllSourcePickers(exceptPicker = null) {
+    document.querySelectorAll('.source-picker.is-open').forEach(p => {
+      if (p !== exceptPicker) p.classList.remove('is-open');
+    });
+  }
+
+  function setSourcePickerValue(inputId, sourceId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const validId = state.sources.some(s => s.id === sourceId)
+      ? sourceId
+      : (state.sources[0] ? state.sources[0].id : '');
+    input.value = validId;
+    const picker = input.closest('[data-source-picker]');
+    if (picker) renderSingleSourcePicker(picker);
+    if (inputId === 'noteSource') updateNoteModalRibbon();
+  }
+
+  function renderSingleSourcePicker(picker) {
+    const inputId = picker.dataset.sourcePicker;
+    const hiddenInput = document.getElementById(inputId);
+    if (!hiddenInput) return;
+
+    const wasOpen = picker.classList.contains('is-open');
+    const validId = state.sources.some(s => s.id === hiddenInput.value)
+      ? hiddenInput.value
+      : (state.sources[0] ? state.sources[0].id : '');
+    hiddenInput.value = validId;
+    const currentSrc = getSourceById(validId);
+
+    Array.from(picker.children).forEach(child => {
+      if (child !== hiddenInput) child.remove();
+    });
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'source-picker-trigger';
+    trigger.innerHTML = `
+      <span class="source-picker-current">
+        <span class="source-picker-dot" style="background:${currentSrc.color}"></span>
+        <span>${escapeHtml(currentSrc.name)}</span>
+      </span>
+      <span class="source-picker-caret">▾</span>
+    `;
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !picker.classList.contains('is-open');
+      closeAllSourcePickers(picker);
+      picker.classList.toggle('is-open', willOpen);
+    });
+
+    const menu = document.createElement('div');
+    menu.className = 'source-picker-menu';
+    menu.addEventListener('click', (e) => e.stopPropagation());
+
+    const tip = document.createElement('div');
+    tip.className = 'source-picker-tip';
+    tip.textContent = '點選套用｜右鍵或長按來源可調整代表色';
+    menu.appendChild(tip);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'source-picker-list';
+
+    state.sources.forEach(src => {
+      const opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = `source-picker-option${src.id === validId ? ' is-active' : ''}`;
+      opt.innerHTML = `
+        <span class="source-picker-opt-left">
+          <span class="source-picker-dot" style="background:${src.color}"></span>
+          <span>${escapeHtml(src.name)}</span>
+        </span>
+        <span class="source-picker-opt-right">${src.id === validId ? '✓' : ''}</span>
+      `;
+
+      let longPressTimer = null;
+      let longPressTriggered = false;
+      let startX = 0;
+      let startY = 0;
+
+      opt.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        clearTimeout(longPressTimer);
+        longPressTriggered = true;
+        openSourceColorModal(src.id);
+      });
+
+      opt.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        longPressTriggered = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        if (e.pointerType !== 'mouse') {
+          longPressTimer = setTimeout(() => {
+            longPressTriggered = true;
+            if (navigator.vibrate) navigator.vibrate(15);
+            openSourceColorModal(src.id);
+          }, 450);
+        }
+      });
+
+      opt.addEventListener('pointermove', (e) => {
+        if (!longPressTimer) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      });
+
+      const cancelLongPress = () => {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      };
+      opt.addEventListener('pointerup', cancelLongPress);
+      opt.addEventListener('pointercancel', cancelLongPress);
+
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (longPressTriggered) {
+          longPressTriggered = false;
+          return;
+        }
+        hiddenInput.value = src.id;
+        picker.classList.remove('is-open');
+        renderSingleSourcePicker(picker);
+        if (inputId === 'noteSource') updateNoteModalRibbon();
+      });
+
+      listEl.appendChild(opt);
+    });
+
+    menu.appendChild(listEl);
+
+    // 選單內直接新增共用來源
+    const addRow = document.createElement('div');
+    addRow.className = 'source-picker-add-row';
+    const nextColor = SOURCE_COLOR_PRESETS[state.sources.length % SOURCE_COLOR_PRESETS.length];
+    addRow.innerHTML = `
+      <input type="color" value="${nextColor}" title="選擇新來源顏色" />
+      <input type="text" placeholder="輸入新來源名稱..." />
+      <button type="button" class="btn-primary">＋</button>
+    `;
+
+    const colorInput = addRow.querySelector('input[type="color"]');
+    const nameInput = addRow.querySelector('input[type="text"]');
+    const addBtn = addRow.querySelector('button');
+
+    const submitNewSource = () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        nameInput.focus();
+        return showToast('請輸入來源名稱');
+      }
+      const newSrc = { id: uid('src'), name, color: colorInput.value || '#5B6E5C' };
+      state.sources.push(newSrc);
+      hiddenInput.value = newSrc.id;
+      picker.classList.remove('is-open');
+      saveState();
+      renderSourceOptions();
+      renderSourceManager();
+      renderTodos();
+      renderNotes();
+      renderBriefing();
+      if (inputId === 'noteSource') updateNoteModalRibbon();
+      showToast(`已新增共用來源「${name}」`);
+    };
+
+    addBtn.addEventListener('click', submitNewSource);
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitNewSource();
+      }
+    });
+
+    menu.appendChild(addRow);
+    picker.appendChild(trigger);
+    picker.appendChild(menu);
+    if (wasOpen) picker.classList.add('is-open');
+  }
+
+  function renderAllSourcePickers() {
+    document.querySelectorAll('[data-source-picker]').forEach(renderSingleSourcePicker);
+  }
+
+  function initSourcePickers() {
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.source-picker')) closeAllSourcePickers();
+    });
+
+    on('sourceCustomColorInput', 'change', (e) => {
+      const targetId = document.getElementById('sourceColorTargetId').value;
+      if (targetId) applySourceColorChange(targetId, e.target.value);
+    });
+  }
+
+  function renderSourceOptions() {
+    renderAllSourcePickers();
+
+    ['todoFilterSource', 'noteFilterSource'].forEach(selId => {
+      const filterSel = document.getElementById(selId);
+      if (!filterSel) return;
       const prevFilter = filterSel.value;
       filterSel.innerHTML = '<option value="all">全部來源</option>' +
         state.sources.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
       filterSel.value = state.sources.some(s => s.id === prevFilter) ? prevFilter : 'all';
-    }
+    });
   }
 
   function renderSourceManager() {
@@ -3390,8 +3638,11 @@
       row.querySelector('[data-src-color]').addEventListener('change', (e) => {
         src.color = e.target.value;
         saveState();
+        renderSourceOptions();
         renderTodos();
+        renderNotes();
         renderBriefing();
+        updateNoteModalRibbon();
       });
 
       row.querySelector('[data-src-name]').addEventListener('change', (e) => {
@@ -3401,18 +3652,21 @@
         saveState();
         renderSourceOptions();
         renderTodos();
+        renderNotes();
         renderBriefing();
       });
 
       row.querySelector('[data-src-del]').addEventListener('click', () => {
-        if (state.sources.length <= 1) return showToast('至少需保留一個任務來源');
+        if (state.sources.length <= 1) return showToast('至少需保留一個來源');
         if (!confirm(`確定刪除來源「${src.name}」嗎？`)) return;
         state.sources = state.sources.filter(s => s.id !== src.id);
         saveState();
         renderSourceOptions();
         renderSourceManager();
         renderTodos();
+        renderNotes();
         renderBriefing();
+        updateNoteModalRibbon();
       });
 
       list.appendChild(row);
@@ -3665,7 +3919,7 @@
   function openTodoEditModal(todo) {
     document.getElementById('editTodoId').value = todo.id;
     document.getElementById('editTodoDate').value = todo.date;
-    document.getElementById('editTodoSource').value = todo.sourceId;
+    setSourcePickerValue('editTodoSource', todo.sourceId);
     document.getElementById('editTodoTitle').value = todo.title;
     document.getElementById('editTodoContent').value = todo.content || '';
     document.getElementById('editTodoNote').value = todo.note || '';
@@ -4081,6 +4335,182 @@
     openModal('eventEditModal');
   }
 
+  // ==================== 第四部分：線上筆記本 ====================
+  function updateNoteModalRibbon() {
+    const card = document.getElementById('noteModalCard');
+    const sourceInput = document.getElementById('noteSource');
+    if (!card || !sourceInput) return;
+    const src = getSourceById(sourceInput.value);
+    card.style.setProperty('--note-accent', src.color);
+  }
+
+  function openNoteModal(note = null) {
+    const isEdit = !!note;
+    document.getElementById('editNoteId').value = isEdit ? note.id : '';
+    document.getElementById('noteModalHeading').textContent = isEdit ? 'NOTEBOOK ENTRY｜編輯筆記' : 'NEW ENTRY｜新增筆記';
+    document.getElementById('noteDate').value = isEdit ? note.date : getTodayStr();
+    setSourcePickerValue('noteSource', isEdit ? note.sourceId : (state.sources[0] ? state.sources[0].id : ''));
+    document.getElementById('noteTitle').value = isEdit ? note.title : '';
+    document.getElementById('noteContent').value = isEdit ? note.content : '';
+
+    document.getElementById('deleteNoteBtn').classList.toggle('hidden', !isEdit);
+    document.getElementById('duplicateNoteBtn').classList.toggle('hidden', !isEdit);
+
+    updateNoteModalRibbon();
+    openModal('noteModal');
+    setTimeout(() => {
+      const titleEl = document.getElementById('noteTitle');
+      if (titleEl && !isEdit) titleEl.focus();
+    }, 60);
+  }
+
+  function duplicateNoteItem(note) {
+    if (!note) return;
+    const newNote = {
+      id: uid('note'),
+      title: `${note.title}（副本）`,
+      date: getTodayStr(),
+      sourceId: note.sourceId,
+      content: note.content || '',
+      updatedAt: getTodayStr()
+    };
+    state.notes.unshift(newNote);
+    saveState();
+    renderNotes();
+    closeModal('noteModal');
+    showToast(`已建立筆記副本「${newNote.title}」`);
+  }
+
+  function initNotes() {
+    on('addNoteBtn', 'click', () => openNoteModal(null));
+
+    on('openNoteSourceModalBtn', 'click', () => {
+      renderSourceManager();
+      openModal('sourceModal');
+    });
+
+    ['noteFilterSource', 'noteFilterDate', 'noteSearchInput'].forEach(id => {
+      on(id, 'input', renderNotes);
+    });
+
+    on('clearNoteDateBtn', 'click', () => {
+      const dateEl = document.getElementById('noteFilterDate');
+      if (dateEl) dateEl.value = '';
+      renderNotes();
+    });
+
+    on('saveNoteBtn', 'click', () => {
+      const id = document.getElementById('editNoteId').value;
+      const titleEl = document.getElementById('noteTitle');
+      const title = titleEl.value.trim();
+      const date = document.getElementById('noteDate').value || getTodayStr();
+      const sourceId = document.getElementById('noteSource').value || (state.sources[0] ? state.sources[0].id : '');
+      const content = document.getElementById('noteContent').value;
+
+      if (!title) {
+        titleEl.focus();
+        return showToast('請輸入筆記主旨');
+      }
+
+      if (id) {
+        const note = state.notes.find(n => n.id === id);
+        if (!note) return;
+        note.title = title;
+        note.date = date;
+        note.sourceId = sourceId;
+        note.content = content;
+        note.updatedAt = getTodayStr();
+        showToast(`已更新筆記「${title}」`);
+      } else {
+        state.notes.unshift({
+          id: uid('note'),
+          title,
+          date,
+          sourceId,
+          content,
+          updatedAt: getTodayStr()
+        });
+        showToast(`已新增筆記「${title}」`);
+      }
+
+      saveState();
+      renderNotes();
+      closeModal('noteModal');
+    });
+
+    on('duplicateNoteBtn', 'click', () => {
+      const id = document.getElementById('editNoteId').value;
+      const note = state.notes.find(n => n.id === id);
+      if (note) duplicateNoteItem(note);
+    });
+
+    on('deleteNoteBtn', 'click', () => {
+      const id = document.getElementById('editNoteId').value;
+      const note = state.notes.find(n => n.id === id);
+      if (!note) return;
+      if (!confirm(`確定要刪除筆記「${note.title}」嗎？`)) return;
+      state.notes = state.notes.filter(n => n.id !== id);
+      saveState();
+      renderNotes();
+      closeModal('noteModal');
+      showToast(`已刪除筆記「${note.title}」`);
+    });
+  }
+
+  function renderNotes() {
+    const listEl = document.getElementById('noteList');
+    if (!listEl) return;
+
+    const filterSource = document.getElementById('noteFilterSource').value;
+    const filterDate = document.getElementById('noteFilterDate').value;
+    const keyword = document.getElementById('noteSearchInput').value.trim().toLowerCase();
+
+    const clearDateBtn = document.getElementById('clearNoteDateBtn');
+    if (clearDateBtn) clearDateBtn.classList.toggle('hidden', !filterDate);
+
+    const allNotes = (state.notes || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const countEl = document.getElementById('noteTotalCount');
+    if (countEl) countEl.textContent = allNotes.length;
+
+    const filtered = allNotes.filter(note => {
+      if (filterSource !== 'all' && note.sourceId !== filterSource) return false;
+      if (filterDate && note.date !== filterDate) return false;
+      if (!keyword) return true;
+      const srcName = getSourceById(note.sourceId).name.toLowerCase();
+      return (
+        (note.title || '').toLowerCase().includes(keyword) ||
+        (note.content || '').toLowerCase().includes(keyword) ||
+        srcName.includes(keyword)
+      );
+    });
+
+    listEl.innerHTML = '';
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="empty-state">目前沒有符合條件的筆記，點擊右上方「＋ 新增筆記」開始寫第一篇吧。</div>';
+      return;
+    }
+
+    filtered.forEach(note => {
+      const src = getSourceById(note.sourceId);
+      const card = document.createElement('article');
+      card.className = 'note-entry-card';
+      card.style.borderLeftColor = src.color;
+      card.innerHTML = `
+        <div class="note-entry-meta">
+          <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+          <span class="date-tag">${escapeHtml(note.date)}</span>
+        </div>
+        <h3 class="note-entry-title">${escapeHtml(note.title)}</h3>
+        <div class="note-entry-excerpt${note.content && note.content.trim() ? '' : ' is-empty'}">
+          ${note.content && note.content.trim() ? escapeHtml(note.content.trim()) : '（尚無內文，點擊開啟筆記本編輯）'}
+        </div>
+      `;
+      card.addEventListener('click', () => openNoteModal(note));
+      listEl.appendChild(card);
+    });
+  }
+
   // ==================== 啟動渲染（模組錯誤隔離） ====================
   function safeRun(label, fn) {
     try {
@@ -4095,13 +4525,16 @@
     safeRun('任務來源選項', renderSourceOptions);
     safeRun('待辦事項平台', renderTodos);
     safeRun('活動提醒平台', renderEvents);
+    safeRun('線上筆記本', renderNotes);
     safeRun('今日簡報', renderBriefing);
   }
 
   initHeader();
   initBriefing();
   initTeaching();
+  initSourcePickers();
   initTodo();
   initEvents();
+  initNotes();
   initFirebaseAuth();
 })();
