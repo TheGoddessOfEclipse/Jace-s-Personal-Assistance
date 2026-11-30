@@ -1164,9 +1164,6 @@
     document.getElementById('briefingTodayWrap').classList.toggle('hidden', isHistory);
     document.getElementById('briefingHistoryWrap').classList.toggle('hidden', !isHistory);
     document.getElementById('briefingHistoryFilters').classList.toggle('hidden', !isHistory);
-    document.getElementById('briefingSubHint').textContent = isHistory
-      ? '彙整三大平台所有已完成教學事項、結案待辦與已結束／歸檔活動，可隨時建立副本重複使用'
-      : '條列整合三大平台重點：勾選即同步更新狀態（待辦事項與非當天活動將進一步確認處理方式）';
   }
 
   function openPlanResolveModal(cls, item) {
