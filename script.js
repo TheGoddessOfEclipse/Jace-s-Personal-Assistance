@@ -44,6 +44,9 @@
   let isOverviewOpen = false;
   let overviewFitScreen = true;
   let overviewShowDesc = true;
+  let isNoteFsOpen = false;
+  let noteFsActiveId = '';
+  let noteFsFontSize = 16;
 
   let isGeneratingAiBriefing = false;
   let hasAutoRefreshedOnLoad = false;
@@ -469,7 +472,7 @@
     payload._syncClient = CLIENT_ID;
     payload._syncSeq = localSyncSeq;
 
-    dbRef.set(payload)
+    dbRef.update(payload)
       .then(() => {
         setSyncStatus('synced', '☁️ 雲端已同步');
       })
@@ -4382,6 +4385,8 @@
 
     document.getElementById('deleteNoteBtn').classList.toggle('hidden', !isEdit);
     document.getElementById('duplicateNoteBtn').classList.toggle('hidden', !isEdit);
+    const toFsBtn = document.getElementById('noteModalToFsBtn');
+    if (toFsBtn) toFsBtn.classList.toggle('hidden', !isEdit);
 
     updateNoteModalRibbon();
     openModal('noteModal');
@@ -4408,8 +4413,161 @@
     showToast(`已建立筆記副本「${newNote.title}」`);
   }
 
+  function getSortedNotes() {
+    return (state.notes || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }
+
+  function getFilteredNotes() {
+    const filterSourceEl = document.getElementById('noteFilterSource');
+    const filterDateEl = document.getElementById('noteFilterDate');
+    const searchEl = document.getElementById('noteSearchInput');
+    const filterSource = filterSourceEl ? filterSourceEl.value : 'all';
+    const filterDate = filterDateEl ? filterDateEl.value : '';
+    const keyword = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+    return getSortedNotes().filter(note => {
+      if (filterSource !== 'all' && note.sourceId !== filterSource) return false;
+      if (filterDate && note.date !== filterDate) return false;
+      if (!keyword) return true;
+      const srcName = getSourceById(note.sourceId).name.toLowerCase();
+      return (
+        (note.title || '').toLowerCase().includes(keyword) ||
+        (note.content || '').toLowerCase().includes(keyword) ||
+        srcName.includes(keyword)
+      );
+    });
+  }
+
+  function openNoteFullscreen(noteId = null) {
+    const allSorted = getSortedNotes();
+    if (allSorted.length === 0) {
+      return showToast('目前沒有可檢視的筆記');
+    }
+
+    let targetId = noteId;
+    if (!targetId || !allSorted.some(n => n.id === targetId)) {
+      const filtered = getFilteredNotes();
+      targetId = (filtered[0] || allSorted[0]).id;
+    }
+
+    noteFsActiveId = targetId;
+    isNoteFsOpen = true;
+    const overlay = document.getElementById('noteFullscreenOverlay');
+    if (overlay) overlay.classList.remove('hidden');
+    document.body.classList.add('is-overview-open');
+    renderNoteFullscreen();
+  }
+
+  function closeNoteFullscreen() {
+    isNoteFsOpen = false;
+    const overlay = document.getElementById('noteFullscreenOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    if (!isOverviewOpen) {
+      document.body.classList.remove('is-overview-open');
+    }
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  function renderNoteFullscreen() {
+    const allSorted = getSortedNotes();
+    if (allSorted.length === 0) {
+      closeNoteFullscreen();
+      return;
+    }
+
+    let note = allSorted.find(n => n.id === noteFsActiveId);
+    if (!note) {
+      note = allSorted[0];
+      noteFsActiveId = note.id;
+    }
+
+    const selectEl = document.getElementById('noteFsSelect');
+    if (selectEl) {
+      selectEl.innerHTML = allSorted
+        .map(n => `<option value="${n.id}"${n.id === note.id ? ' selected' : ''}>${escapeHtml(n.date)}｜${escapeHtml(n.title || '未命名筆記')}</option>`)
+        .join('');
+    }
+
+    const src = getSourceById(note.sourceId);
+    const ribbonEl = document.getElementById('noteFsRibbon');
+    const badgeEl = document.getElementById('noteFsSourceBadge');
+    const dateEl = document.getElementById('noteFsDate');
+    const titleEl = document.getElementById('noteFsTitle');
+    const contentEl = document.getElementById('noteFsContent');
+
+    if (ribbonEl) ribbonEl.style.backgroundColor = src.color;
+    if (badgeEl) {
+      badgeEl.textContent = src.name;
+      badgeEl.style.backgroundColor = src.color;
+      badgeEl.style.color = getContrastColor(src.color);
+    }
+    if (dateEl) dateEl.textContent = note.date || '';
+    if (titleEl) titleEl.textContent = note.title || '未命名筆記';
+    if (contentEl) {
+      const cleanContent = (note.content || '').trim();
+      contentEl.style.setProperty('--note-fs-size', `${noteFsFontSize}px`);
+      contentEl.classList.toggle('is-empty', !cleanContent);
+      contentEl.textContent = cleanContent || '（尚無內文，可點擊上方「✎ 編輯」補寫內容）';
+    }
+  }
+
   function initNotes() {
     on('addNoteBtn', 'click', () => openNoteModal(null));
+    on('openNoteFullscreenBtn', 'click', () => openNoteFullscreen());
+    on('closeNoteFsBtn', 'click', closeNoteFullscreen);
+
+    on('noteModalToFsBtn', 'click', () => {
+      const id = document.getElementById('editNoteId').value;
+      if (!id) return;
+      closeModal('noteModal');
+      openNoteFullscreen(id);
+    });
+
+    on('noteFsSelect', 'change', (e) => {
+      noteFsActiveId = e.target.value;
+      renderNoteFullscreen();
+    });
+
+    on('noteFsFontDownBtn', 'click', () => {
+      noteFsFontSize = Math.max(13, noteFsFontSize - 2);
+      renderNoteFullscreen();
+    });
+
+    on('noteFsFontUpBtn', 'click', () => {
+      noteFsFontSize = Math.min(28, noteFsFontSize + 2);
+      renderNoteFullscreen();
+    });
+
+    on('noteFsEditBtn', 'click', () => {
+      const note = (state.notes || []).find(n => n.id === noteFsActiveId);
+      if (note) openNoteModal(note);
+    });
+
+    const noteFsBtn = document.getElementById('noteFsNativeFsBtn');
+    if (noteFsBtn) {
+      if (!document.fullscreenEnabled) {
+        noteFsBtn.classList.add('hidden');
+      } else {
+        noteFsBtn.addEventListener('click', () => {
+          if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          } else {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        });
+        document.addEventListener('fullscreenchange', () => {
+          noteFsBtn.textContent = document.fullscreenElement ? '⛶ 退出滿版' : '⛶ 滿版';
+        });
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !isNoteFsOpen) return;
+      if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+      closeNoteFullscreen();
+    });
 
     on('openNoteSourceModalBtn', 'click', () => {
       renderSourceManager();
@@ -4449,14 +4607,16 @@
         note.updatedAt = getTodayStr();
         showToast(`已更新筆記「${title}」`);
       } else {
-        state.notes.unshift({
+        const newNote = {
           id: uid('note'),
           title,
           date,
           sourceId,
           content,
           updatedAt: getTodayStr()
-        });
+        };
+        state.notes.unshift(newNote);
+        noteFsActiveId = newNote.id;
         showToast(`已新增筆記「${title}」`);
       }
 
@@ -4488,54 +4648,47 @@
     const listEl = document.getElementById('noteList');
     if (!listEl) return;
 
-    const filterSource = document.getElementById('noteFilterSource').value;
     const filterDate = document.getElementById('noteFilterDate').value;
-    const keyword = document.getElementById('noteSearchInput').value.trim().toLowerCase();
-
     const clearDateBtn = document.getElementById('clearNoteDateBtn');
     if (clearDateBtn) clearDateBtn.classList.toggle('hidden', !filterDate);
 
-    const allNotes = (state.notes || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const allNotes = getSortedNotes();
     const countEl = document.getElementById('noteTotalCount');
     if (countEl) countEl.textContent = allNotes.length;
 
-    const filtered = allNotes.filter(note => {
-      if (filterSource !== 'all' && note.sourceId !== filterSource) return false;
-      if (filterDate && note.date !== filterDate) return false;
-      if (!keyword) return true;
-      const srcName = getSourceById(note.sourceId).name.toLowerCase();
-      return (
-        (note.title || '').toLowerCase().includes(keyword) ||
-        (note.content || '').toLowerCase().includes(keyword) ||
-        srcName.includes(keyword)
-      );
-    });
-
+    const filtered = getFilteredNotes();
     listEl.innerHTML = '';
 
     if (filtered.length === 0) {
       listEl.innerHTML = '<div class="empty-state">目前沒有符合條件的筆記，點擊右上方「＋ 新增筆記」開始寫第一篇吧。</div>';
-      return;
+    } else {
+      filtered.forEach(note => {
+        const src = getSourceById(note.sourceId);
+        const cleanText = (note.content || '').trim();
+        const card = document.createElement('article');
+        card.className = 'note-entry-card';
+        card.style.borderLeftColor = src.color;
+        card.innerHTML = `
+          <div class="note-entry-meta">
+            <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+            <span class="note-entry-meta-right">
+              <span class="date-tag">${escapeHtml(note.date)}</span>
+              <button type="button" class="note-card-fs-btn" data-note-fs title="全螢幕觀看此筆記" aria-label="全螢幕觀看此筆記">⛶</button>
+            </span>
+          </div>
+          <h3 class="note-entry-title">${escapeHtml(note.title)}</h3>
+          <div class="note-entry-excerpt${cleanText ? '' : ' is-empty'}">${cleanText ? escapeHtml(cleanText) : '（尚無內文，點擊開啟筆記本編輯）'}</div>
+        `;
+        card.querySelector('[data-note-fs]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openNoteFullscreen(note.id);
+        });
+        card.addEventListener('click', () => openNoteModal(note));
+        listEl.appendChild(card);
+      });
     }
 
-    filtered.forEach(note => {
-      const src = getSourceById(note.sourceId);
-      const card = document.createElement('article');
-      card.className = 'note-entry-card';
-      card.style.borderLeftColor = src.color;
-      card.innerHTML = `
-        <div class="note-entry-meta">
-          <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
-          <span class="date-tag">${escapeHtml(note.date)}</span>
-        </div>
-        <h3 class="note-entry-title">${escapeHtml(note.title)}</h3>
-        <div class="note-entry-excerpt${note.content && note.content.trim() ? '' : ' is-empty'}">
-          ${note.content && note.content.trim() ? escapeHtml(note.content.trim()) : '（尚無內文，點擊開啟筆記本編輯）'}
-        </div>
-      `;
-      card.addEventListener('click', () => openNoteModal(note));
-      listEl.appendChild(card);
-    });
+    if (isNoteFsOpen) renderNoteFullscreen();
   }
 
   // ==================== 啟動渲染（模組錯誤隔離） ====================

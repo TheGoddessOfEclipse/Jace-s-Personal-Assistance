@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=17" />
+  <link rel="stylesheet" href="style.css?v=18" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -499,6 +499,7 @@
           </div>
           <div class="note-toolbar-actions">
             <button type="button" id="openNoteSourceModalBtn" class="btn-ghost-sm">⚙ 管理來源</button>
+            <button type="button" id="openNoteFullscreenBtn" class="btn-ghost-sm" title="以全螢幕閱讀模式檢視筆記">⛶ 全螢幕觀看</button>
             <button type="button" id="addNoteBtn" class="btn-primary">＋ 新增筆記</button>
           </div>
         </div>
@@ -927,7 +928,10 @@
       <div class="note-book-ribbon" aria-hidden="true"></div>
       <div class="modal-header note-book-header">
         <span id="noteModalHeading" class="note-book-kicker">NOTEBOOK ENTRY</span>
-        <button type="button" class="modal-close" data-close="noteModal">&times;</button>
+        <div class="note-book-header-actions">
+          <button type="button" id="noteModalToFsBtn" class="btn-ghost-sm hidden" title="切換至全螢幕觀看模式">⛶ 全螢幕</button>
+          <button type="button" class="modal-close" data-close="noteModal">&times;</button>
+        </div>
       </div>
       <div class="modal-body note-book-body">
         <input type="hidden" id="editNoteId" />
@@ -1011,10 +1015,40 @@
     </div>
   </div>
 
+  <!-- ==================== 全螢幕筆記觀看模式 ==================== -->
+  <div id="noteFullscreenOverlay" class="overview-overlay hidden" role="dialog" aria-modal="true" aria-label="全螢幕筆記觀看模式">
+    <div class="overview-topbar">
+      <div class="overview-topbar-left">
+        <span class="overview-title">筆記檢視</span>
+        <select id="noteFsSelect" class="overview-class-select note-fs-select" aria-label="切換筆記"></select>
+      </div>
+      <div class="overview-topbar-right">
+        <div class="note-fs-font-group" role="group" aria-label="調整字體大小">
+          <button type="button" id="noteFsFontDownBtn" class="btn-ghost-sm" title="縮小字體">A-</button>
+          <button type="button" id="noteFsFontUpBtn" class="btn-ghost-sm" title="放大字體">A+</button>
+        </div>
+        <button type="button" id="noteFsEditBtn" class="btn-ghost-sm">✎ 編輯</button>
+        <button type="button" id="noteFsNativeFsBtn" class="btn-ghost-sm">⛶ 滿版</button>
+        <button type="button" id="closeNoteFsBtn" class="btn-primary btn-sm">✕ 關閉</button>
+      </div>
+    </div>
+    <div class="overview-body note-fs-body">
+      <article id="noteFsPaper" class="note-fs-paper">
+        <div id="noteFsRibbon" class="note-fs-ribbon" aria-hidden="true"></div>
+        <div class="note-fs-meta">
+          <span id="noteFsSourceBadge" class="source-badge"></span>
+          <span id="noteFsDate" class="date-tag"></span>
+        </div>
+        <h2 id="noteFsTitle" class="note-fs-title"></h2>
+        <div id="noteFsContent" class="note-fs-content"></div>
+      </article>
+    </div>
+  </div>
+  
   <div id="toastContainer" class="toast-container"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=27"></script>
+  <script src="script.js?v=29"></script>
 </body>
 </html>
