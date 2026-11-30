@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -649,9 +649,10 @@
       <div class="modal-body">
         <div class="add-source-row">
           <input type="text" id="newSourceName" placeholder="輸入新來源名稱（如：英語領域）" />
-          <input type="color" id="newSourceColor" value="#6C8474" />
+          <input type="color" id="newSourceColor" value="#5B6E5C" title="自訂顏色" />
           <button type="button" id="addSourceBtn" class="btn-primary">新增</button>
         </div>
+        <div id="newSourceColorPresets" class="new-source-swatches"></div>
         <div id="sourceManagerList" class="source-manager-list"></div>
       </div>
       <div class="modal-footer">
@@ -1014,6 +1015,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=26"></script>
+  <script src="script.js?v=27"></script>
 </body>
 </html>

@@ -3605,6 +3605,12 @@
       const targetId = document.getElementById('sourceColorTargetId').value;
       if (targetId) applySourceColorChange(targetId, e.target.value);
     });
+    on('newSourceColor', 'input', (e) => {
+      const picked = (e.target.value || '').toLowerCase();
+      document.querySelectorAll('#newSourceColorPresets .swatch').forEach(s => {
+        s.classList.toggle('active', (s.dataset.color || '').toLowerCase() === picked);
+      });
+    });
   }
 
   function renderSourceOptions() {
@@ -3620,7 +3626,32 @@
     });
   }
 
+  function renderNewSourceColorPresets() {
+    const wrap = document.getElementById('newSourceColorPresets');
+    const colorInput = document.getElementById('newSourceColor');
+    if (!wrap || !colorInput) return;
+
+    const currentColor = (colorInput.value || '#5B6E5C').toLowerCase();
+    wrap.innerHTML = '';
+    SOURCE_COLOR_PRESETS.forEach(hex => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `swatch${hex.toLowerCase() === currentColor ? ' active' : ''}`;
+      btn.dataset.color = hex;
+      btn.style.backgroundColor = hex;
+      btn.title = hex;
+      btn.addEventListener('click', () => {
+        colorInput.value = hex;
+        wrap.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
   function renderSourceManager() {
+    renderNewSourceColorPresets();
+
     const list = document.getElementById('sourceManagerList');
     if (!list) return;
     list.innerHTML = '';
@@ -3629,20 +3660,16 @@
       row.className = 'source-row';
       row.innerHTML = `
         <div class="source-row-left">
-          <input type="color" value="${src.color}" data-src-color="${src.id}" />
+          <button type="button" class="source-color-chip-btn" data-src-color-btn="${src.id}" title="點擊選擇預設或自訂顏色">
+            <span style="background:${src.color}"></span>
+          </button>
           <input type="text" value="${escapeHtml(src.name)}" data-src-name="${src.id}" />
         </div>
         <button type="button" class="text-btn danger" data-src-del="${src.id}">刪除</button>
       `;
 
-      row.querySelector('[data-src-color]').addEventListener('change', (e) => {
-        src.color = e.target.value;
-        saveState();
-        renderSourceOptions();
-        renderTodos();
-        renderNotes();
-        renderBriefing();
-        updateNoteModalRibbon();
+      row.querySelector('[data-src-color-btn]').addEventListener('click', () => {
+        openSourceColorModal(src.id);
       });
 
       row.querySelector('[data-src-name]').addEventListener('change', (e) => {
