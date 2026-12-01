@@ -19,8 +19,8 @@
   --shadow-md: 0 8px 24px rgba(51, 48, 46, 0.08);
   --radius-sm: 6px;
   --radius-md: 12px;
-  --font-serif: 'Noto Serif TC', serif;
-  --font-sans: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Iansui', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Iansui', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 * {
@@ -4104,5 +4104,168 @@ input[type="color"] {
   .note-fs-title {
     font-size: 20px;
     padding-bottom: 10px;
+  }
+}
+
+/* ==================== 筆記本格式工具列、常駐橫線與富文本樣式 ==================== */
+.note-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.note-tool-btn {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.note-tool-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.note-tool-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.note-tool-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+  margin: 0 2px;
+}
+
+/* 編輯區常駐橫線（聚焦打字時不消失） */
+.note-book-editor {
+  width: 100%;
+  min-height: 280px;
+  max-height: 46vh;
+  overflow-y: auto;
+  outline: none;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 29px,
+    rgba(158, 151, 143, 0.26) 29px,
+    rgba(158, 151, 143, 0.26) 30px
+  );
+  background-attachment: local;
+  line-height: 30px;
+  padding: 0 2px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+.note-book-editor:focus {
+  outline: none;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 29px,
+    rgba(158, 151, 143, 0.26) 29px,
+    rgba(158, 151, 143, 0.26) 30px
+  );
+}
+
+.note-book-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.note-book-editor p,
+.note-book-editor div,
+.note-book-editor li {
+  margin: 0;
+  line-height: 30px;
+}
+
+.note-book-editor ul,
+.note-book-editor ol {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.note-book-editor ul {
+  list-style-type: disc;
+}
+
+.note-book-editor ul ul {
+  list-style-type: circle;
+}
+
+.note-book-editor ol {
+  list-style-type: decimal;
+}
+
+.note-book-editor blockquote {
+  margin: 0 0 0 24px;
+  padding: 0;
+  border: none;
+}
+
+/* 全螢幕閱讀模式：支援清單、縮排、粗體與底線 */
+.note-fs-content {
+  white-space: normal;
+}
+
+.note-fs-content p,
+.note-fs-content div,
+.note-fs-content li {
+  margin: 0;
+  line-height: 1.95;
+}
+
+.note-fs-content ul,
+.note-fs-content ol {
+  margin: 4px 0;
+  padding-left: 26px;
+}
+
+.note-fs-content ul {
+  list-style-type: disc;
+}
+
+.note-fs-content ul ul {
+  list-style-type: circle;
+}
+
+.note-fs-content ol {
+  list-style-type: decimal;
+}
+
+.note-fs-content blockquote {
+  margin: 0 0 0 26px;
+  padding: 0;
+  border: none;
+}
+
+@media (max-width: 720px) {
+  .note-book-editor {
+    min-height: 220px;
+    max-height: 40vh;
   }
 }

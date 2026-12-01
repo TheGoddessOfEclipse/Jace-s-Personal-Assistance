@@ -4363,6 +4363,132 @@
   }
 
   // ==================== 第四部分：線上筆記本 ====================
+  const ALLOWED_NOTE_TAGS = new Set(['b', 'strong', 'u', 'i', 'em', 'br', 'div', 'p', 'ul', 'ol', 'li', 'blockquote']);
+
+  function isRichHtml(str = '') {
+    return /<(b|strong|u|i|em|br|div|p|ul|ol|li|blockquote)\b/i.test(str);
+  }
+
+  function sanitizeNoteHtml(rawHtml = '') {
+    const temp = document.createElement('div');
+    temp.innerHTML = rawHtml;
+
+    function cleanNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return document.createTextNode(node.nodeValue || '');
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        return document.createDocumentFragment();
+      }
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'script' || tag === 'style' || tag === 'iframe') {
+        return document.createDocumentFragment();
+      }
+
+      if (ALLOWED_NOTE_TAGS.has(tag)) {
+        const el = document.createElement(tag);
+        Array.from(node.childNodes).forEach(child => el.appendChild(cleanNode(child)));
+        return el;
+      }
+
+      const styleStr = (node.getAttribute('style') || '').toLowerCase();
+      let outer = null;
+      let inner = null;
+      if (/font-weight\s*:\s*(bold|[6-9]00)/.test(styleStr)) {
+        outer = document.createElement('b');
+        inner = outer;
+      }
+      if (/text-decoration[^;]*underline/.test(styleStr)) {
+        const u = document.createElement('u');
+        if (inner) {
+          inner.appendChild(u);
+          inner = u;
+        } else {
+          outer = u;
+          inner = u;
+        }
+      }
+
+      const frag = document.createDocumentFragment();
+      const target = inner || frag;
+      Array.from(node.childNodes).forEach(child => target.appendChild(cleanNode(child)));
+      if (outer) frag.appendChild(outer);
+      return frag;
+    }
+
+    const out = document.createElement('div');
+    Array.from(temp.childNodes).forEach(child => out.appendChild(cleanNode(child)));
+    return out.innerHTML;
+  }
+
+  function formatNoteContentForHtml(raw = '') {
+    if (!raw) return '';
+    if (isRichHtml(raw)) return sanitizeNoteHtml(raw);
+    return escapeHtml(raw).replace(/\r?\n/g, '<br>');
+  }
+
+  function noteHtmlToPlainText(raw = '') {
+    if (!raw) return '';
+    if (!isRichHtml(raw)) return raw.trim();
+
+    const box = document.createElement('div');
+    box.innerHTML = sanitizeNoteHtml(raw);
+
+    function walk(node, depth = 0) {
+      if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || '';
+      if (node.nodeType !== Node.ELEMENT_NODE) return '';
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'br') return '\n';
+
+      if (tag === 'ul' || tag === 'ol') {
+        let idx = 0;
+        const lines = [];
+        Array.from(node.childNodes).forEach(child => {
+          if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === 'li') {
+            idx += 1;
+            const prefix = tag === 'ol' ? `${idx}. ` : '• ';
+            const indent = '  '.repeat(depth);
+            const inner = walk(child, depth + 1).trim();
+            lines.push(`${indent}${prefix}${inner}`);
+          } else {
+            const text = walk(child, depth).trim();
+            if (text) lines.push(text);
+          }
+        });
+        return `${lines.join('\n')}\n`;
+      }
+
+      let out = '';
+      Array.from(node.childNodes).forEach(child => {
+        out += walk(child, depth);
+      });
+
+      if (tag === 'blockquote') {
+        return out.split('\n').map(line => (line ? `  ${line}` : '')).join('\n') + (out.endsWith('\n') ? '' : '\n');
+      }
+      if (tag === 'div' || tag === 'p' || tag === 'li') {
+        return out.endsWith('\n') ? out : `${out}\n`;
+      }
+      return out;
+    }
+
+    return walk(box).replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function updateNoteToolbarState() {
+    const toolbar = document.getElementById('noteEditorToolbar');
+    if (!toolbar) return;
+    ['bold', 'underline', 'insertOrderedList', 'insertUnorderedList'].forEach(cmd => {
+      const btn = toolbar.querySelector(`[data-note-cmd="${cmd}"]`);
+      if (!btn) return;
+      let active = false;
+      try {
+        active = document.queryCommandState(cmd);
+      } catch {}
+      btn.classList.toggle('is-active', !!active);
+    });
+  }
+
   function updateNoteModalRibbon() {
     const card = document.getElementById('noteModalCard');
     const sourceInput = document.getElementById('noteSource');
@@ -4378,7 +4504,11 @@
     document.getElementById('noteDate').value = isEdit ? note.date : getTodayStr();
     setSourcePickerValue('noteSource', isEdit ? note.sourceId : (state.sources[0] ? state.sources[0].id : ''));
     document.getElementById('noteTitle').value = isEdit ? note.title : '';
-    document.getElementById('noteContent').value = isEdit ? note.content : '';
+
+    const editorEl = document.getElementById('noteContent');
+    if (editorEl) {
+      editorEl.innerHTML = isEdit ? formatNoteContentForHtml(note.content) : '';
+    }
 
     document.getElementById('deleteNoteBtn').classList.toggle('hidden', !isEdit);
     document.getElementById('duplicateNoteBtn').classList.toggle('hidden', !isEdit);
@@ -4386,6 +4516,7 @@
     if (toFsBtn) toFsBtn.classList.toggle('hidden', !isEdit);
 
     updateNoteModalRibbon();
+    updateNoteToolbarState();
     openModal('noteModal');
     setTimeout(() => {
       const titleEl = document.getElementById('noteTitle');
@@ -4427,9 +4558,10 @@
       if (filterDate && note.date !== filterDate) return false;
       if (!keyword) return true;
       const srcName = getSourceById(note.sourceId).name.toLowerCase();
+      const plainContent = noteHtmlToPlainText(note.content).toLowerCase();
       return (
         (note.title || '').toLowerCase().includes(keyword) ||
-        (note.content || '').toLowerCase().includes(keyword) ||
+        plainContent.includes(keyword) ||
         srcName.includes(keyword)
       );
     });
@@ -4503,14 +4635,63 @@
     if (dateEl) dateEl.textContent = note.date || '';
     if (titleEl) titleEl.textContent = note.title || '未命名筆記';
     if (contentEl) {
-      const cleanContent = (note.content || '').trim();
+      const plainCheck = noteHtmlToPlainText(note.content);
       contentEl.style.setProperty('--note-fs-size', `${noteFsFontSize}px`);
-      contentEl.classList.toggle('is-empty', !cleanContent);
-      contentEl.textContent = cleanContent || '（尚無內文，可點擊上方「✎ 編輯」補寫內容）';
+      contentEl.classList.toggle('is-empty', !plainCheck);
+      if (plainCheck) {
+        contentEl.innerHTML = formatNoteContentForHtml(note.content);
+      } else {
+        contentEl.textContent = '（尚無內文，可點擊上方「✎ 編輯」補寫內容）';
+      }
     }
   }
 
   function initNotes() {
+    const editorEl = document.getElementById('noteContent');
+    const toolbarEl = document.getElementById('noteEditorToolbar');
+
+    // 工具列按鈕（阻止 mousedown 搶焦點，確保選取文字不斷掉）
+    if (toolbarEl && editorEl) {
+      toolbarEl.querySelectorAll('[data-note-cmd]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          const cmd = btn.dataset.noteCmd;
+          if (document.activeElement !== editorEl) editorEl.focus();
+          document.execCommand(cmd, false, null);
+          updateNoteToolbarState();
+        });
+      });
+
+      editorEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          document.execCommand(e.shiftKey ? 'outdent' : 'indent', false, null);
+          updateNoteToolbarState();
+        }
+      });
+
+      // 貼上時一律轉為純文字，避免外部網頁字體或底色弄亂筆記本
+      editorEl.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+        document.execCommand('insertText', false, text);
+      });
+
+      // 刪空時清掉瀏覽器殘留的 <br>，讓 placeholder 正常出現
+      editorEl.addEventListener('input', () => {
+        if (editorEl.textContent.trim() === '' && !editorEl.querySelector('li')) {
+          editorEl.innerHTML = '';
+        }
+        updateNoteToolbarState();
+      });
+
+      editorEl.addEventListener('keyup', updateNoteToolbarState);
+      editorEl.addEventListener('mouseup', updateNoteToolbarState);
+      document.addEventListener('selectionchange', () => {
+        if (document.activeElement === editorEl) updateNoteToolbarState();
+      });
+    }
+
     on('addNoteBtn', 'click', () => openNoteModal(null));
     on('openNoteFullscreenBtn', 'click', () => openNoteFullscreen());
     on('closeNoteFsBtn', 'click', closeNoteFullscreen);
@@ -4587,7 +4768,8 @@
       const title = titleEl.value.trim();
       const date = document.getElementById('noteDate').value || getTodayStr();
       const sourceId = document.getElementById('noteSource').value || (state.sources[0] ? state.sources[0].id : '');
-      const content = document.getElementById('noteContent').value;
+      const rawHtml = editorEl ? sanitizeNoteHtml(editorEl.innerHTML) : '';
+      const content = noteHtmlToPlainText(rawHtml) ? rawHtml : '';
 
       if (!title) {
         titleEl.focus();
@@ -4661,7 +4843,7 @@
     } else {
       filtered.forEach(note => {
         const src = getSourceById(note.sourceId);
-        const cleanText = (note.content || '').trim();
+        const cleanText = noteHtmlToPlainText(note.content);
         const card = document.createElement('article');
         card.className = 'note-entry-card';
         card.style.borderLeftColor = src.color;

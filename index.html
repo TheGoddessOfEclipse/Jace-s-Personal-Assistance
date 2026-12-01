@@ -6,8 +6,8 @@
   <title>Jace's Personal Assistance 傑森的線上秘書</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=19" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -941,8 +941,18 @@
         <div class="note-book-title-wrap">
           <input type="text" id="noteTitle" class="note-book-title-input" placeholder="寫下這篇筆記的主旨..." />
         </div>
+        <div class="note-editor-toolbar" id="noteEditorToolbar" role="toolbar" aria-label="筆記格式工具列">
+          <button type="button" class="note-tool-btn" data-note-cmd="bold" title="粗體（Ctrl+B）"><strong>B</strong></button>
+          <button type="button" class="note-tool-btn" data-note-cmd="underline" title="底線（Ctrl+U）"><span style="text-decoration:underline;">U</span></button>
+          <span class="note-tool-divider" aria-hidden="true"></span>
+          <button type="button" class="note-tool-btn" data-note-cmd="insertOrderedList" title="數字編號清單">1.</button>
+          <button type="button" class="note-tool-btn" data-note-cmd="insertUnorderedList" title="項目符號清單">•</button>
+          <span class="note-tool-divider" aria-hidden="true"></span>
+          <button type="button" class="note-tool-btn" data-note-cmd="indent" title="增加縮排（Tab）">⇥</button>
+          <button type="button" class="note-tool-btn" data-note-cmd="outdent" title="減少縮排（Shift+Tab）">⇤</button>
+        </div>
         <div class="note-book-paper-wrap">
-          <textarea id="noteContent" class="note-book-textarea" placeholder="在此記錄靈感、會議摘要、教學隨筆或待查事項..."></textarea>
+          <div id="noteContent" class="note-book-editor" contenteditable="true" data-placeholder="在此記錄靈感、會議摘要、教學隨筆或待查事項..."></div>
         </div>
       </div>
       <div class="modal-footer space-between note-book-footer">
@@ -1040,6 +1050,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=30"></script>
+  <script src="script.js?v=31"></script>
 </body>
 </html>
