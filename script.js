@@ -2070,31 +2070,16 @@
       if (id) duplicatePlanItems([id]);
     });
 
-    // 行動端彈窗（進度表設定、新增待排事項）
-    on('openMobileConfigBtn', 'click', () => openMobileSheet('mobileConfigSheet'));
-    on('openMobileAddPlanBtn', 'click', () => {
-      openMobileSheet('mobileAddPlanSheet');
+    // 教學進度平台統一按鈕（班級設定、課表設定、新增進度）
+    on('currentClassNameBadge', 'click', () => openModal('classSettingsModal'));
+    on('openClassSettingsBtn', 'click', () => openModal('classSettingsModal'));
+    on('openScheduleConfigBtn', 'click', () => openModal('scheduleConfigModal'));
+    on('openAddPlanBtn', 'click', () => {
+      openModal('addPlanModal');
       setTimeout(() => {
         const el = document.getElementById('planName');
         if (el) el.focus();
       }, 60);
-    });
-
-    document.querySelectorAll('[data-close-sheet]').forEach(btn => {
-      btn.addEventListener('click', () => closeMobileSheet(btn.dataset.closeSheet));
-    });
-
-    document.querySelectorAll('.mobile-sheet-wrap').forEach(sheet => {
-      let startedOnBackdrop = false;
-      sheet.addEventListener('pointerdown', (e) => {
-        startedOnBackdrop = (e.target === sheet);
-      });
-      sheet.addEventListener('click', (e) => {
-        if (startedOnBackdrop && e.target === sheet) {
-          sheet.classList.remove('is-open');
-        }
-        startedOnBackdrop = false;
-      });
     });
 
     // 全螢幕課表總覽模式
@@ -2165,7 +2150,7 @@
 
     // 多選複製
     on('toggleMultiSelectBtn', 'click', () => {
-      closeMobileSheet('mobileConfigSheet');
+      closeModal('scheduleConfigModal');
       setMultiSelectMode(!isMultiSelectMode);
     });
     on('stagingMultiBtn', 'click', () => setMultiSelectMode(!isMultiSelectMode));
@@ -2198,6 +2183,7 @@
       document.getElementById('classModalMode').value = 'add';
       document.getElementById('classModalTitle').textContent = '新增班級';
       document.getElementById('classNameInput').value = '';
+      closeModal('classSettingsModal');
       openModal('classModal');
       setTimeout(() => document.getElementById('classNameInput').focus(), 50);
     });
@@ -2207,6 +2193,7 @@
       document.getElementById('classModalMode').value = 'rename';
       document.getElementById('classModalTitle').textContent = '重新命名班級';
       document.getElementById('classNameInput').value = cls.name;
+      closeModal('classSettingsModal');
       openModal('classModal');
       setTimeout(() => document.getElementById('classNameInput').focus(), 50);
     });
@@ -2305,7 +2292,7 @@
           ? `「${cls.name}」表格已更新，${returnedCount} 項超出範圍事項已退回待排區`
           : `已更新「${cls.name}」為 ${w} 週 × 每週 ${p} 堂`
       );
-      closeMobileSheet('mobileConfigSheet');
+      closeModal('scheduleConfigModal');
     });
 
     // 標籤顏色色票（新增＋編輯）
@@ -2814,32 +2801,34 @@
     }
 
     // 行動端目前班級與下拉清單
-    const mobileCurrentNameEl = document.getElementById('mobileCurrentClassName');
-    if (mobileCurrentNameEl) mobileCurrentNameEl.textContent = cls.name;
-
-    const mobileDropdownMenu = document.getElementById('mobileClassDropdownMenu');
-    if (mobileDropdownMenu) {
-      mobileDropdownMenu.innerHTML = '';
+    // 班級切換清單（班級設定視窗內）
+    const tabsWrap = document.getElementById('classTabsContainer');
+    if (tabsWrap) {
+      tabsWrap.innerHTML = '';
       state.teaching.classes.forEach(c => {
-        const opt = document.createElement('button');
-        opt.type = 'button';
-        opt.className = `mobile-class-option${c.id === cls.id ? ' active' : ''}`;
-        opt.innerHTML = `<span>${escapeHtml(c.name)}</span>${c.id === cls.id ? '<span>✓</span>' : ''}`;
-        opt.addEventListener('click', () => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `class-tab-btn${c.id === cls.id ? ' active' : ''}`;
+        btn.textContent = c.name;
+        btn.addEventListener('click', () => {
           state.teaching.activeClassId = c.id;
           selectedPlanIds.clear();
           movingPlanId = null;
-          mobileDropdownMenu.classList.add('hidden');
-          const ddBtn = document.getElementById('mobileClassDropdownBtn');
-          if (ddBtn) ddBtn.setAttribute('aria-expanded', 'false');
           saveState();
           renderTeaching();
+          closeModal('classSettingsModal');
+          showToast(`已切換至「${c.name}」`);
         });
-        mobileDropdownMenu.appendChild(opt);
+        tabsWrap.appendChild(btn);
       });
     }
 
-    document.getElementById('activeClassHeading').textContent = `${cls.name}｜進度表設定`;
+    const currentBadgeEl = document.getElementById('currentClassNameBadge');
+    if (currentBadgeEl) currentBadgeEl.textContent = cls.name;
+    const settingsCurrentEl = document.getElementById('classSettingsCurrentName');
+    if (settingsCurrentEl) settingsCurrentEl.textContent = cls.name;
+
+    document.getElementById('activeClassHeading').textContent = `${cls.name}｜課表設定`;
     document.getElementById('weeksInput').value = cls.weeks;
     document.getElementById('periodsInput').value = cls.periods;
     const startDateEl = document.getElementById('week1StartDateInput');
@@ -3273,6 +3262,39 @@
     const todoDateEl = document.getElementById('todoDate');
     if (todoDateEl) todoDateEl.value = getTodayStr();
 
+    on('openAddTodoModalBtn', 'click', () => {
+      const dateEl = document.getElementById('todoDate');
+      if (dateEl && !dateEl.value) dateEl.value = getTodayStr();
+      openModal('addTodoModal');
+      setTimeout(() => {
+        const titleEl = document.getElementById('todoTitle');
+        if (titleEl) titleEl.focus();
+      }, 60);
+    });
+
+    on('toggleTodoSearchBtn', 'click', () => {
+      const panel = document.getElementById('todoSearchPanel');
+      const btn = document.getElementById('toggleTodoSearchBtn');
+      if (!panel) return;
+      const isNowHidden = panel.classList.toggle('hidden');
+      if (btn) btn.classList.toggle('active-toggle', !isNowHidden);
+      if (!isNowHidden) {
+        setTimeout(() => {
+          const input = document.getElementById('todoSearchInput');
+          if (input) input.focus();
+        }, 40);
+      }
+    });
+
+    on('clearTodoFilterBtn', 'click', () => {
+      const srcEl = document.getElementById('todoFilterSource');
+      const statusEl = document.getElementById('todoFilterStatus');
+      const searchEl = document.getElementById('todoSearchInput');
+      if (srcEl) srcEl.value = 'all';
+      if (statusEl) statusEl.value = 'all';
+      if (searchEl) searchEl.value = '';
+      renderTodos();
+    });
     on('openSourceModalBtn', 'click', () => {
       renderSourceManager();
       openModal('sourceModal');
@@ -3319,6 +3341,7 @@
       saveState();
       renderTodos();
       renderBriefing();
+      closeModal('addTodoModal');
       showToast('已新增待辦事項');
     });
 
@@ -3994,6 +4017,7 @@
       saveState();
       renderEvents();
       renderBriefing();
+      closeModal('addEventModal');
       showToast(dateEl.value < getTodayStr() ? '活動日期已過，已自動收錄於歷史備查' : '已加入活動提醒');
     });
 
@@ -4061,11 +4085,17 @@
       renderEventCalendar();
     });
 
-    on('calQuickAddBtn', 'click', () => {
-      document.getElementById('eventDate').value = calSelectedDate;
-      document.getElementById('eventRemindDate').value = calSelectedDate;
-      document.getElementById('eventName').focus();
-      showToast(`已將 ${calSelectedDate} 帶入新增表單`);
+    on('openAddEventModalBtn', 'click', () => {
+      const targetDate = calSelectedDate || getTodayStr();
+      const dateEl = document.getElementById('eventDate');
+      const remindEl = document.getElementById('eventRemindDate');
+      if (dateEl) dateEl.value = targetDate;
+      if (remindEl) remindEl.value = targetDate;
+      openModal('addEventModal');
+      setTimeout(() => {
+        const nameEl = document.getElementById('eventName');
+        if (nameEl) nameEl.focus();
+      }, 60);
     });
   }
 

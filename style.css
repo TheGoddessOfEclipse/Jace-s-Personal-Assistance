@@ -4269,3 +4269,244 @@ input[type="color"] {
     max-height: 40vh;
   }
 }
+
+/* ==================== 統一精簡工具列、彈窗、iPad 日期修復、手機待排區解釘、全螢幕並排 ==================== */
+
+/* 修復 iPadOS / WebKit 日期輸入框溢出父容器 */
+.field,
+.field-row,
+.form-stack,
+.modal-body {
+  min-width: 0;
+}
+
+input[type="date"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.inline-field input[type="date"] {
+  width: 152px;
+  max-width: 100%;
+  min-height: 36px;
+}
+
+.modal-lg {
+  max-width: 600px;
+}
+
+.modal-allow-dropdown {
+  overflow: visible;
+}
+
+/* 01 教學進度平台：全裝置統一頂部按鈕列 */
+.teaching-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 14px 20px;
+  margin-bottom: 16px;
+}
+
+.teaching-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.teaching-current-label {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.current-class-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 99px;
+  border: none;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: background-color 0.15s;
+}
+
+.current-class-badge:hover {
+  background: var(--accent-hover);
+}
+
+.teaching-topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.class-settings-divider {
+  border-top: 1px dashed var(--border);
+  margin: 4px 0;
+}
+
+.class-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 電腦與橫式平板：左側只剩待排區，隨課表並肩停留 */
+@media (min-width: 961px) {
+  #tab-teaching .teaching-layout {
+    grid-template-columns: 290px 1fr;
+  }
+
+  #tab-teaching .staging-sidebar {
+    position: sticky;
+    top: 128px;
+  }
+
+  #tab-teaching .staging-box .staging-list {
+    max-height: calc(100vh - 260px);
+  }
+}
+
+/* 手機直式版：待排區取消釘在底部，跟隨頁面自然捲動 */
+@media (max-width: 960px) {
+  .teaching-topbar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .teaching-topbar-left {
+    width: 100%;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .teaching-topbar-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+    gap: 8px;
+  }
+
+  .teaching-topbar-actions button {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  #tab-teaching .staging-box {
+    order: 2;
+    position: static;
+    bottom: auto;
+    z-index: auto;
+    padding: 14px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    background: var(--bg-card);
+    backdrop-filter: none;
+  }
+
+  #tab-teaching .staging-box .staging-list {
+    max-height: none;
+    min-height: 76px;
+  }
+}
+
+/* 02 待辦事項平台：統一頂部工具列與可折疊搜尋面板 */
+.todo-toolbar-card {
+  padding: 18px 22px;
+  margin-bottom: 18px;
+}
+
+.todo-toolbar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.todo-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.todo-search-panel {
+  display: grid;
+  grid-template-columns: 170px 170px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+@media (max-width: 720px) {
+  .todo-toolbar-card {
+    padding: 14px;
+  }
+
+  .todo-search-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 全螢幕課表總覽：進度方塊依字數自適應寬度，多項目自動並排 */
+.ov-items {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 4px;
+}
+
+.ov-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: auto;
+  max-width: 100%;
+  padding: 3px 7px;
+}
+
+.ov-chip-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  width: auto;
+  max-width: 100%;
+}
+
+.ov-chip-desc {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .ov-items {
+    gap: 3px;
+  }
+
+  .ov-chip {
+    padding: 2px 5px;
+  }
+}

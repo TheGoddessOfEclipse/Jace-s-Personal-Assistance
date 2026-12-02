@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -148,76 +148,16 @@
 
     <!-- ==================== 第一部分：教學進度平台 ==================== -->
     <section id="tab-teaching" class="tab-panel">
-      <div class="class-bar card">
-        <!-- 手機版第 1 列：目前課表班級（電腦版隱藏） -->
-        <div class="mobile-current-class-row">
-          <span class="mobile-class-label">目前課表班級</span>
-          <strong id="mobileCurrentClassName" class="mobile-current-class-badge"></strong>
+      <div class="teaching-topbar card">
+        <div class="teaching-topbar-left">
+          <span class="teaching-current-label">目前班級</span>
+          <button type="button" id="currentClassNameBadge" class="current-class-badge" title="點擊開啟班級設定或切換班級"></button>
         </div>
-
-        <!-- 電腦版原本的班級切換列（手機版隱藏） -->
-        <div class="class-bar-left">
-          <span class="class-bar-label">班級切換</span>
-          <div id="classTabsContainer" class="class-tabs"></div>
-        </div>
-
-        <!-- 電腦版維持一排；手機版拆成第 2 列（班級切換▾ + 新增班級）與第 3 列（重新命名 + 刪除班級） -->
-        <div class="class-bar-actions">
-          <div class="mobile-class-dropdown-wrap">
-            <button type="button" id="mobileClassDropdownBtn" class="btn-ghost mobile-class-switch-btn" aria-expanded="false">
-              <span>班級切換</span>
-              <span class="dropdown-caret">▾</span>
-            </button>
-            <div id="mobileClassDropdownMenu" class="mobile-class-dropdown-menu hidden"></div>
-          </div>
-          <button type="button" id="addClassBtn" class="btn-primary">＋ 新增班級</button>
-          <button type="button" id="renameClassBtn" class="btn-ghost">重新命名</button>
-          <button type="button" id="deleteClassBtn" class="btn-ghost">刪除班級</button>
-        </div>
-      </div>
-
-      <!-- 手機／直式平板專用按鈕列（電腦版自動隱藏） -->
-      <div class="mobile-teaching-actions">
-        <button type="button" id="openMobileConfigBtn" class="btn-ghost">⚙ 進度表設定</button>
-        <button type="button" id="openMobileAddPlanBtn" class="btn-primary">＋ 新增待排事項</button>
-        <button type="button" id="openMobileOverviewBtn" class="btn-ghost" title="全螢幕總覽課表">⛶ 總覽</button>
-      </div>
-
-      <div id="mobileConfigSheet" class="mobile-sheet-wrap">
-        <div class="panel-toolbar card">
-          <div class="mobile-sheet-header">
-            <span>班級進度表設定</span>
-            <button type="button" class="modal-close" data-close-sheet="mobileConfigSheet">&times;</button>
-          </div>
-          <div class="toolbar-top-row">
-            <div class="toolbar-title">
-              <h2 id="activeClassHeading">進度表設定</h2>
-              <p class="hint">操作提示：拖曳或長按移位｜點一下標記完成｜點項目上的 ✎ 編輯、❐ 複製｜設定第一週日期與星期後將自動依日期推算今日進度</p>
-            </div>
-            <div class="grid-config-form">
-              <label class="inline-field">
-                <span>總週數</span>
-                <input type="number" id="weeksInput" min="1" max="40" value="6" />
-              </label>
-              <label class="inline-field">
-                <span>每週堂數</span>
-                <input type="number" id="periodsInput" min="1" max="15" value="4" />
-              </label>
-              <label class="inline-field">
-                <span>第一週日期</span>
-                <input type="date" id="week1StartDateInput" title="選擇第一週的任一天，系統會自動對齊該週週一" />
-              </label>
-              <button type="button" id="generateTableBtn" class="btn-primary">生成／更新表格</button>
-              <button type="button" id="toggleMultiSelectBtn" class="btn-ghost">☑ 多選複製</button>
-              <button type="button" id="openFullscreenOverviewBtn" class="btn-ghost">⛶ 全螢幕總覽</button>
-            </div>
-          </div>
-
-          <div id="periodWeekdayBar" class="period-weekday-bar"></div>
-
-          <div class="mobile-sheet-footer">
-            <button type="button" class="btn-ghost full-width" data-close-sheet="mobileConfigSheet">完成並關閉</button>
-          </div>
+        <div class="teaching-topbar-actions">
+          <button type="button" id="openClassSettingsBtn" class="btn-ghost">班級設定</button>
+          <button type="button" id="openScheduleConfigBtn" class="btn-ghost">課表設定</button>
+          <button type="button" id="openAddPlanBtn" class="btn-primary">＋ 新增進度</button>
+          <button type="button" id="openFullscreenOverviewBtn" class="btn-ghost" title="全螢幕總覽課表">⛶ 全螢幕總覽</button>
         </div>
       </div>
 
@@ -244,48 +184,6 @@
 
       <div class="teaching-layout">
         <aside class="staging-sidebar">
-          <div id="mobileAddPlanSheet" class="mobile-sheet-wrap">
-            <div class="card add-plan-card">
-              <div class="mobile-sheet-header">
-                <span>新增待排事項</span>
-                <button type="button" class="modal-close" data-close-sheet="mobileAddPlanSheet">&times;</button>
-              </div>
-              <h3 class="desktop-only-title">新增待排事項</h3>
-              <div class="form-stack">
-                <div class="field">
-                  <label for="planName">事項名稱 *</label>
-                  <input type="text" id="planName" placeholder="例如：L3 課文導讀、文法小考" />
-                </div>
-                <div class="field">
-                  <label for="planType">性質</label>
-                  <input type="text" id="planType" placeholder="例如：課文、文法、聽力、評量" />
-                </div>
-                <div class="field">
-                  <label>標籤顏色</label>
-                  <div class="color-picker-row">
-                    <div id="planColorPresets" class="color-swatches">
-                      <button type="button" class="swatch active" data-color="#DDE6D5" style="background:#DDE6D5" title="鼠尾草綠"></button>
-                      <button type="button" class="swatch" data-color="#F2E2CE" style="background:#F2E2CE" title="燕麥奶茶"></button>
-                      <button type="button" class="swatch" data-color="#EFD9D6" style="background:#EFD9D6" title="乾燥玫瑰"></button>
-                      <button type="button" class="swatch" data-color="#D8E3EA" style="background:#D8E3EA" title="霧霾藍"></button>
-                      <button type="button" class="swatch" data-color="#E4DCEB" style="background:#E4DCEB" title="薰衣草灰"></button>
-                      <button type="button" class="swatch" data-color="#EFE7C6" style="background:#EFE7C6" title="淡奶油黃"></button>
-                    </div>
-                    <input type="color" id="planColor" value="#DDE6D5" title="自訂顏色" />
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="planDesc">詳細備註（選填）</label>
-                  <textarea id="planDesc" rows="2" placeholder="頁數、學習單、需準備教具等..."></textarea>
-                </div>
-                <button type="button" id="addPlanItemBtn" class="btn-primary full-width">加入待排區</button>
-              </div>
-              <div class="mobile-sheet-footer">
-                <button type="button" class="btn-ghost full-width" data-close-sheet="mobileAddPlanSheet">完成並關閉</button>
-              </div>
-            </div>
-          </div>
-
           <div class="card staging-box">
             <div class="staging-header">
               <div class="staging-header-left">
@@ -320,73 +218,50 @@
 
     <!-- ==================== 第二部分：待辦事項平台 ==================== -->
     <section id="tab-todo" class="tab-panel">
-      <div class="two-col-layout">
-        <aside class="card form-panel">
-          <div class="section-head">
-            <h2>新增待辦事項</h2>
-            <button type="button" id="openSourceModalBtn" class="btn-ghost-sm">⚙ 管理來源</button>
-          </div>
-          <div class="form-stack">
-            <div class="field">
-              <label for="todoDate">輸入日期</label>
-              <input type="date" id="todoDate" />
-            </div>
-            <div class="field">
-              <label for="todoTitle">事項名稱 *</label>
-              <input type="text" id="todoTitle" placeholder="例如：填報校園環境消毒紀錄" />
-            </div>
-            <div class="field">
-              <label for="todoSource">任務來源</label>
-              <div class="source-picker" data-source-picker="todoSource">
-                <input type="hidden" id="todoSource" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="todoContent">具體事項內容</label>
-              <textarea id="todoContent" rows="3" placeholder="詳細執行步驟、對象或繳交格式..."></textarea>
-            </div>
-            <div class="field">
-              <label for="todoNote">備註</label>
-              <textarea id="todoNote" rows="2" placeholder="相關聯絡人、文件路徑、截止細節..."></textarea>
-            </div>
-            <button type="button" id="addTodoBtn" class="btn-primary full-width">新增待辦</button>
-          </div>
-        </aside>
-
-        <div class="list-panel">
-          <div class="card">
-            <div class="list-controls">
-              <div class="sub-tabs">
-                <button type="button" class="sub-tab active" data-todo-view="active">
-                  進行中 <span id="todoActiveCount" class="count-pill">0</span>
-                </button>
-                <button type="button" class="sub-tab" data-todo-view="history">
-                  歷史備查 <span id="todoHistoryCount" class="count-pill">0</span>
-                </button>
-              </div>
-              <div class="filters">
-                <select id="todoFilterSource">
-                  <option value="all">全部來源</option>
-                </select>
-                <select id="todoFilterStatus">
-                  <option value="all">全部狀態</option>
-                  <option value="not_started">未開始</option>
-                  <option value="today_done">今日進度已完成</option>
-                </select>
-                <input type="text" id="todoSearchInput" placeholder="搜尋關鍵字..." />
-              </div>
-            </div>
-
-            <div id="todoActiveList" class="item-list"></div>
-            <div id="todoHistoryList" class="item-list hidden"></div>
+      <div class="card todo-toolbar-card">
+        <div class="todo-toolbar-head">
+          <h2>待辦事項平台</h2>
+          <div class="todo-toolbar-actions">
+            <button type="button" id="toggleTodoSearchBtn" class="btn-ghost">🔍 搜尋待辦事項</button>
+            <button type="button" id="openSourceModalBtn" class="btn-ghost">⚙ 來源管理</button>
+            <button type="button" id="openAddTodoModalBtn" class="btn-primary">＋ 新增待辦事項</button>
           </div>
         </div>
+
+        <div id="todoSearchPanel" class="todo-search-panel hidden">
+          <select id="todoFilterSource" aria-label="篩選任務來源">
+            <option value="all">全部來源</option>
+          </select>
+          <select id="todoFilterStatus" aria-label="篩選待辦狀態">
+            <option value="all">全部狀態</option>
+            <option value="not_started">未開始</option>
+            <option value="today_done">今日進度已完成</option>
+          </select>
+          <input type="text" id="todoSearchInput" placeholder="輸入關鍵字搜尋標題、內容或備註..." />
+          <button type="button" id="clearTodoFilterBtn" class="btn-ghost-sm">重設</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="list-controls">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-todo-view="active">
+              進行中 <span id="todoActiveCount" class="count-pill">0</span>
+            </button>
+            <button type="button" class="sub-tab" data-todo-view="history">
+              歷史備查 <span id="todoHistoryCount" class="count-pill">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="todoActiveList" class="item-list"></div>
+        <div id="todoHistoryList" class="item-list hidden"></div>
       </div>
     </section>
 
     <!-- ==================== 第三部分：活動提醒平台 ==================== -->
     <section id="tab-event" class="tab-panel">
-      <!-- 上方：小日曆與當日詳情面板 -->
+      <!-- 上方：小日曆與當日詳情面板（含新增活動按鈕） -->
       <div class="card event-calendar-card">
         <div class="event-cal-layout">
           <div class="cal-box">
@@ -411,73 +286,32 @@
           <div class="cal-detail-pane">
             <div class="cal-detail-head">
               <span id="calSelectedDateLabel" class="cal-selected-date"></span>
-              <button type="button" id="calQuickAddBtn" class="btn-ghost-sm">＋ 帶入此日新增</button>
+              <button type="button" id="openAddEventModalBtn" class="btn-primary btn-sm">＋ 新增活動提醒</button>
             </div>
             <div id="calDetailList" class="cal-detail-list"></div>
           </div>
         </div>
       </div>
 
-      <!-- 下方：左側新增表單 ＋ 右側活動清單 -->
-      <div class="two-col-layout">
-        <aside class="card form-panel">
-          <div class="section-head">
-            <h2>新增活動提醒</h2>
+      <!-- 下方：全寬活動清單 -->
+      <div class="card">
+        <div class="list-controls">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-event-view="upcoming">
+              即將到來 <span id="eventUpcomingCount" class="count-pill">0</span>
+            </button>
+            <button type="button" class="sub-tab" data-event-view="history">
+              歷史備查 <span id="eventHistoryCount" class="count-pill">0</span>
+            </button>
           </div>
-          <div class="form-stack">
-            <div class="field">
-              <label for="eventName">活動名稱 *</label>
-              <input type="text" id="eventName" placeholder="例如：全校登革熱防治宣導、英語朗讀比賽" />
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="eventDate">發生日期 *</label>
-                <input type="date" id="eventDate" />
-              </div>
-              <div class="field">
-                <label for="eventRemindDate">提醒日期 *</label>
-                <input type="date" id="eventRemindDate" />
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="eventTime">活動時間</label>
-                <input type="text" id="eventTime" placeholder="例如：09:00 - 11:30" />
-              </div>
-              <div class="field">
-                <label for="eventLocation">活動地點</label>
-                <input type="text" id="eventLocation" placeholder="例如：活動中心二樓" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="eventNote">備註</label>
-              <textarea id="eventNote" rows="3" placeholder="需攜帶物品、流程重點、負責窗口..."></textarea>
-            </div>
-            <button type="button" id="addEventBtn" class="btn-primary full-width">加入活動提醒</button>
-          </div>
-        </aside>
-
-        <div class="list-panel">
-          <div class="card">
-            <div class="list-controls">
-              <div class="sub-tabs">
-                <button type="button" class="sub-tab active" data-event-view="upcoming">
-                  即將到來 <span id="eventUpcomingCount" class="count-pill">0</span>
-                </button>
-                <button type="button" class="sub-tab" data-event-view="history">
-                  歷史備查 <span id="eventHistoryCount" class="count-pill">0</span>
-                </button>
-              </div>
-              <div class="filters">
-                <input type="text" id="eventSearchInput" placeholder="搜尋活動名稱或地點..." />
-              </div>
-            </div>
-            <p class="hint small-hint">※ 發生日期已過期、或於首頁勾選「已處理」的活動，皆會歸檔至「歷史備查」。</p>
-
-            <div id="eventUpcomingList" class="item-list"></div>
-            <div id="eventHistoryList" class="item-list hidden"></div>
+          <div class="filters">
+            <input type="text" id="eventSearchInput" placeholder="搜尋活動名稱或地點..." />
           </div>
         </div>
+        <p class="hint small-hint">※ 發生日期已過期、或於首頁勾選「已處理」的活動，皆會歸檔至「歷史備查」。</p>
+
+        <div id="eventUpcomingList" class="item-list"></div>
+        <div id="eventHistoryList" class="item-list hidden"></div>
       </div>
     </section>
     <!-- ==================== 第四部分：線上筆記本 ==================== -->
@@ -990,6 +824,195 @@
     </div>
   </div>
 
+  <!-- ==================== Modal：班級設定 ==================== -->
+  <div id="classSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>班級設定與切換</h3>
+        <button type="button" class="modal-close" data-close="classSettingsModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field">
+          <label>切換目前課表班級</label>
+          <div id="classTabsContainer" class="class-tabs"></div>
+        </div>
+        <div class="class-settings-divider"></div>
+        <div class="field">
+          <label>管理班級（目前班級：<strong id="classSettingsCurrentName"></strong>）</label>
+          <div class="class-settings-actions">
+            <button type="button" id="addClassBtn" class="btn-primary">＋ 新增班級</button>
+            <button type="button" id="renameClassBtn" class="btn-ghost">重新命名</button>
+            <button type="button" id="deleteClassBtn" class="btn-danger">刪除班級</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" data-close="classSettingsModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：課表設定 ==================== -->
+  <div id="scheduleConfigModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="activeClassHeading">課表設定</h3>
+        <button type="button" class="modal-close" data-close="scheduleConfigModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <p class="hint">操作提示：拖曳或長按移位｜點一下標記完成｜設定第一週日期與每週各堂星期後，將自動依日期推算今日進度。</p>
+        <div class="grid-config-form">
+          <label class="inline-field">
+            <span>總週數</span>
+            <input type="number" id="weeksInput" min="1" max="40" value="6" />
+          </label>
+          <label class="inline-field">
+            <span>每週堂數</span>
+            <input type="number" id="periodsInput" min="1" max="15" value="4" />
+          </label>
+          <label class="inline-field">
+            <span>第一週日期</span>
+            <input type="date" id="week1StartDateInput" title="選擇第一週的任一天，系統會自動對齊該週週一" />
+          </label>
+        </div>
+        <div id="periodWeekdayBar" class="period-weekday-bar"></div>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="toggleMultiSelectBtn" class="btn-ghost">☑ 多選複製</button>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="scheduleConfigModal">關閉</button>
+          <button type="button" id="generateTableBtn" class="btn-primary">生成／更新表格</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：新增進度（待排事項） ==================== -->
+  <div id="addPlanModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>新增進度（加入待排區）</h3>
+        <button type="button" class="modal-close" data-close="addPlanModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field">
+          <label for="planName">事項名稱 *</label>
+          <input type="text" id="planName" placeholder="例如：L3 課文導讀、文法小考" />
+        </div>
+        <div class="field">
+          <label for="planType">性質</label>
+          <input type="text" id="planType" placeholder="例如：課文、文法、聽力、評量" />
+        </div>
+        <div class="field">
+          <label>標籤顏色</label>
+          <div class="color-picker-row">
+            <div id="planColorPresets" class="color-swatches">
+              <button type="button" class="swatch active" data-color="#DDE6D5" style="background:#DDE6D5" title="鼠尾草綠"></button>
+              <button type="button" class="swatch" data-color="#F2E2CE" style="background:#F2E2CE" title="燕麥奶茶"></button>
+              <button type="button" class="swatch" data-color="#EFD9D6" style="background:#EFD9D6" title="乾燥玫瑰"></button>
+              <button type="button" class="swatch" data-color="#D8E3EA" style="background:#D8E3EA" title="霧霾藍"></button>
+              <button type="button" class="swatch" data-color="#E4DCEB" style="background:#E4DCEB" title="薰衣草灰"></button>
+              <button type="button" class="swatch" data-color="#EFE7C6" style="background:#EFE7C6" title="淡奶油黃"></button>
+            </div>
+            <input type="color" id="planColor" value="#DDE6D5" title="自訂顏色" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="planDesc">詳細備註（選填）</label>
+          <textarea id="planDesc" rows="3" placeholder="頁數、學習單、需準備教具等..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="addPlanModal">完成關閉</button>
+        <button type="button" id="addPlanItemBtn" class="btn-primary">加入待排區</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：新增待辦事項 ==================== -->
+  <div id="addTodoModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-allow-dropdown">
+      <div class="modal-header">
+        <h3>新增待辦事項</h3>
+        <button type="button" class="modal-close" data-close="addTodoModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field-row">
+          <div class="field">
+            <label for="todoDate">輸入日期</label>
+            <input type="date" id="todoDate" />
+          </div>
+          <div class="field">
+            <label>任務來源（右鍵或長按可改色）</label>
+            <div class="source-picker" data-source-picker="todoSource">
+              <input type="hidden" id="todoSource" />
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="todoTitle">事項名稱 *</label>
+          <input type="text" id="todoTitle" placeholder="例如：填報校園環境消毒紀錄" />
+        </div>
+        <div class="field">
+          <label for="todoContent">具體事項內容</label>
+          <textarea id="todoContent" rows="3" placeholder="詳細執行步驟、對象或繳交格式..."></textarea>
+        </div>
+        <div class="field">
+          <label for="todoNote">備註</label>
+          <textarea id="todoNote" rows="2" placeholder="相關聯絡人、文件路徑、截止細節..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="addTodoModal">取消</button>
+        <button type="button" id="addTodoBtn" class="btn-primary">新增待辦</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：新增活動提醒 ==================== -->
+  <div id="addEventModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>新增活動提醒</h3>
+        <button type="button" class="modal-close" data-close="addEventModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field">
+          <label for="eventName">活動名稱 *</label>
+          <input type="text" id="eventName" placeholder="例如：全校登革熱防治宣導、英語朗讀比賽" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="eventDate">發生日期 *</label>
+            <input type="date" id="eventDate" />
+          </div>
+          <div class="field">
+            <label for="eventRemindDate">提醒日期 *</label>
+            <input type="date" id="eventRemindDate" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="eventTime">活動時間</label>
+            <input type="text" id="eventTime" placeholder="例如：09:00 - 11:30" />
+          </div>
+          <div class="field">
+            <label for="eventLocation">活動地點</label>
+            <input type="text" id="eventLocation" placeholder="例如：活動中心二樓" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="eventNote">備註</label>
+          <textarea id="eventNote" rows="3" placeholder="需攜帶物品、流程重點、負責窗口..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="addEventModal">取消</button>
+        <button type="button" id="addEventBtn" class="btn-primary">加入活動提醒</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== 全螢幕課表總覽模式 ==================== -->
   <div id="scheduleOverviewOverlay" class="overview-overlay hidden" role="dialog" aria-modal="true" aria-label="全螢幕課表總覽">
     <div class="overview-topbar">
@@ -1050,6 +1073,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=31"></script>
+  <script src="script.js?v=32"></script>
 </body>
 </html>
