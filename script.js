@@ -1942,6 +1942,47 @@
     );
   }
 
+  function bindCellColorTrigger(el, week, period, ignoreSelector) {
+    el.addEventListener('contextmenu', (e) => {
+      if (e.target.closest(ignoreSelector) || e.target.closest('.cell-color-btn')) return;
+      e.preventDefault();
+      openCellColorModal(week, period);
+    });
+
+    let pressTimer = null;
+    let startX = 0;
+    let startY = 0;
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || movingPlanId) return;
+      if (e.target.closest(ignoreSelector) || e.target.closest('.cell-color-btn')) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        if (navigator.vibrate) navigator.vibrate(15);
+        openCellColorModal(week, period);
+      }, 450);
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!pressTimer) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    });
+
+    const cancelPress = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+    el.addEventListener('pointerup', cancelPress);
+    el.addEventListener('pointercancel', cancelPress);
+  }
+
   function openCellColorModal(week, period) {
     const cls = getActiveClass();
     const currentColor = getCellBgColor(cls, week, period);
@@ -3020,11 +3061,7 @@
         tdContent.dataset.period = p;
         if (cellBg) tdContent.style.backgroundColor = cellBg;
 
-        tdContent.addEventListener('contextmenu', (e) => {
-          if (e.target.closest('.plan-chip')) return;
-          e.preventDefault();
-          openCellColorModal(w, p);
-        });
+        bindCellColorTrigger(tdContent, w, p, '.plan-chip');
 
         const itemsWrap = document.createElement('div');
         itemsWrap.className = 'cell-items';
@@ -3297,11 +3334,7 @@
         cell.dataset.period = p;
         if (cellBg) cell.style.backgroundColor = cellBg;
 
-        cell.addEventListener('contextmenu', (e) => {
-          if (e.target.closest('.ov-chip')) return;
-          e.preventDefault();
-          openCellColorModal(w, p);
-        });
+        bindCellColorTrigger(cell, w, p, '.ov-chip');
 
         const head = document.createElement('div');
         head.className = 'ov-cell-head';

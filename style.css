@@ -4641,3 +4641,23 @@ input[type="date"] {
     height: 10px;
   }
 }
+
+/* 平板與手機：調色圓鈕改彩色圓環、加大點擊範圍 */
+.cell-color-btn {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--accent);
+  background: conic-gradient(#DDE6D5 0 90deg, #F2E2CE 90deg 180deg, #EFD9D6 180deg 270deg, #D8E3EA 270deg 360deg);
+  opacity: 0.92;
+}
+
+.ov-cell .cell-color-btn {
+  width: 16px;
+  height: 16px;
+  opacity: 0.88;
+}
+
+.drop-cell,
+.ov-cell {
+  -webkit-touch-callout: none;
+}
