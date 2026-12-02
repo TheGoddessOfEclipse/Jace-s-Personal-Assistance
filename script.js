@@ -3025,19 +3025,11 @@
 
         tdPeriod.innerHTML = `
           <div class="period-cell-inner">
-            <div class="period-title-row">
-              <span>第 ${p} 節</span>
-              <button type="button" class="cell-color-btn${cellBg ? ' has-color' : ''}" style="${cellBg ? `background:${cellBg};` : ''}" title="設定此節背景顏色（區分單元）" aria-label="設定第 ${w} 週第 ${p} 節背景顏色"></button>
-            </div>
+            <span>第 ${p} 節</span>
             ${periodDateHtml}
             <button type="button" class="pin-today-btn ${pinClass}" title="指定此節為首頁 Today's Briefing 的今日進度">${pinLabel}</button>
           </div>
         `;
-
-        tdPeriod.querySelector('.cell-color-btn').addEventListener('click', (e) => {
-          e.stopPropagation();
-          openCellColorModal(w, p);
-        });
 
         tdPeriod.querySelector('.pin-today-btn').addEventListener('click', () => {
           if (isPinned && isCurrentTodayRow) {
@@ -3336,20 +3328,15 @@
 
         bindCellColorTrigger(cell, w, p, '.ov-chip');
 
-        const head = document.createElement('div');
-        head.className = 'ov-cell-head';
-        head.innerHTML = `
-          <span class="ov-cell-date">${slotInfo.shortDate ? `${slotInfo.shortDate}${slotInfo.weekdayShort ? `(${slotInfo.weekdayShort})` : ''}` : ''}</span>
-          <span class="ov-cell-head-right">
+        if (slotInfo.shortDate || isToday) {
+          const head = document.createElement('div');
+          head.className = 'ov-cell-head';
+          head.innerHTML = `
+            <span class="ov-cell-date">${slotInfo.shortDate ? `${slotInfo.shortDate}${slotInfo.weekdayShort ? `(${slotInfo.weekdayShort})` : ''}` : ''}</span>
             ${isToday ? '<span class="ov-today-tag">今日</span>' : ''}
-            <button type="button" class="cell-color-btn${cellBg ? ' has-color' : ''}" style="${cellBg ? `background:${cellBg};` : ''}" title="設定此節背景顏色" aria-label="設定第 ${w} 週第 ${p} 節背景顏色"></button>
-          </span>
-        `;
-        head.querySelector('.cell-color-btn').addEventListener('click', (e) => {
-          e.stopPropagation();
-          openCellColorModal(w, p);
-        });
-        cell.appendChild(head);
+          `;
+          cell.appendChild(head);
+        }
 
         const itemsWrap = document.createElement('div');
         itemsWrap.className = 'ov-items';
