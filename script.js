@@ -92,6 +92,7 @@
       startDate,
       periodWeekdays: Array(periods).fill(0),
       pinnedSlot: null,
+      cellColors: {},
       items: []
     };
   }
@@ -323,6 +324,7 @@
           startDate: c.startDate || '',
           periodWeekdays: normalizePeriodWeekdays(c.periodWeekdays, periods),
           pinnedSlot: c.pinnedSlot || null,
+          cellColors: (c.cellColors && typeof c.cellColors === 'object') ? { ...c.cellColors } : {},
           items: toArray(c.items).map(item => ({
             id: item.id || uid('plan'),
             name: item.name || '',
@@ -1893,7 +1895,92 @@
     renderBriefingHistory();
   }
 
-  // ==================== 第一部分：教學進度平台 ====================
+// ==================== 第一部分：教學進度平台 ====================
+  const CELL_BG_PRESETS = [
+    { name: '淺草綠', color: '#EEF4EC' },
+    { name: '奶油杏', color: '#FBF2E6' },
+    { name: '霧玫瑰', color: '#F9ECEB' },
+    { name: '晴空藍', color: '#EBF2F7' },
+    { name: '薰衣草', color: '#F2EEF7' },
+    { name: '淡鵝黃', color: '#FAF5E1' },
+    { name: '薄荷青', color: '#E9F4F2' },
+    { name: '淺暖灰', color: '#EFECE7' }
+  ];
+
+  function getCellColorKey(week, period) {
+    return `${week}_${period}`;
+  }
+
+  function getCellBgColor(cls, week, period) {
+    if (!cls || !cls.cellColors) return '';
+    return cls.cellColors[getCellColorKey(week, period)] || '';
+  }
+
+  function applyCellBgColor(week, period, color, applyWholeWeek = false) {
+    const cls = getActiveClass();
+    if (!cls.cellColors || typeof cls.cellColors !== 'object') cls.cellColors = {};
+
+    const periodsToUpdate = applyWholeWeek
+      ? Array.from({ length: cls.periods }, (_, idx) => idx + 1)
+      : [period];
+
+    periodsToUpdate.forEach(p => {
+      const key = getCellColorKey(week, p);
+      if (color) {
+        cls.cellColors[key] = color;
+      } else {
+        delete cls.cellColors[key];
+      }
+    });
+
+    saveState();
+    renderTeaching();
+    showToast(
+      color
+        ? (applyWholeWeek ? `已套用第 ${week} 週全部節次底色` : `已設定第 ${week} 週第 ${period} 節底色`)
+        : (applyWholeWeek ? `已清除第 ${week} 週全部節次底色` : `已清除第 ${week} 週第 ${period} 節底色`)
+    );
+  }
+
+  function openCellColorModal(week, period) {
+    const cls = getActiveClass();
+    const currentColor = getCellBgColor(cls, week, period);
+
+    document.getElementById('cellColorWeek').value = week;
+    document.getElementById('cellColorPeriod').value = period;
+    document.getElementById('cellColorModalTitle').textContent = `第 ${week} 週 第 ${period} 節｜背景顏色`;
+
+    const applyWeekCheckbox = document.getElementById('cellColorApplyWeek');
+    const applyWeekLabel = document.getElementById('cellColorApplyWeekLabel');
+    if (applyWeekCheckbox) applyWeekCheckbox.checked = false;
+    if (applyWeekLabel) applyWeekLabel.textContent = `同時套用至第 ${week} 週全部節次`;
+
+    const customInput = document.getElementById('cellCustomColorInput');
+    if (customInput) customInput.value = currentColor || '#EEF4EC';
+
+    const swatchesEl = document.getElementById('cellColorSwatches');
+    if (swatchesEl) {
+      swatchesEl.innerHTML = '';
+      CELL_BG_PRESETS.forEach(preset => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `cell-color-swatch-btn${currentColor.toLowerCase() === preset.color.toLowerCase() ? ' is-active' : ''}`;
+        btn.innerHTML = `
+          <span class="cell-color-swatch-dot" style="background:${preset.color}"></span>
+          <span>${preset.name}</span>
+        `;
+        btn.addEventListener('click', () => {
+          const wholeWeek = !!(applyWeekCheckbox && applyWeekCheckbox.checked);
+          applyCellBgColor(week, period, preset.color, wholeWeek);
+          closeModal('cellColorModal');
+        });
+        swatchesEl.appendChild(btn);
+      });
+    }
+
+    openModal('cellColorModal');
+  }
+
   function setMultiSelectMode(enabled) {
     isMultiSelectMode = enabled;
     if (enabled) movingPlanId = null;
@@ -2018,37 +2105,7 @@
     }
   }
 
-  function openMobileSheet(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.add('is-open');
-  }
-
-  function closeMobileSheet(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.remove('is-open');
-  }
-
   function initTeaching() {
-    // 行動端班級切換下拉選單
-    on('mobileClassDropdownBtn', 'click', (e) => {
-      e.stopPropagation();
-      const menu = document.getElementById('mobileClassDropdownMenu');
-      const btn = document.getElementById('mobileClassDropdownBtn');
-      if (!menu || !btn) return;
-      const isHidden = menu.classList.toggle('hidden');
-      btn.setAttribute('aria-expanded', String(!isHidden));
-    });
-
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('.mobile-class-dropdown-wrap')) return;
-      const menu = document.getElementById('mobileClassDropdownMenu');
-      const btn = document.getElementById('mobileClassDropdownBtn');
-      if (menu && !menu.classList.contains('hidden')) {
-        menu.classList.add('hidden');
-        if (btn) btn.setAttribute('aria-expanded', 'false');
-      }
-    });
-
     // 行動端課務 ⋮ 更多操作視窗
     on('chipMoreMoveBtn', 'click', () => {
       const id = document.getElementById('chipMoreItemId').value;
@@ -2084,7 +2141,6 @@
 
     // 全螢幕課表總覽模式
     on('openFullscreenOverviewBtn', 'click', openScheduleOverview);
-    on('openMobileOverviewBtn', 'click', openScheduleOverview);
     on('closeOverviewBtn', 'click', closeScheduleOverview);
 
     on('overviewClassSelect', 'change', (e) => {
@@ -2284,6 +2340,13 @@
         cls.pinnedSlot = null;
       }
 
+      if (cls.cellColors && typeof cls.cellColors === 'object') {
+        Object.keys(cls.cellColors).forEach(key => {
+          const [cw, cp] = key.split('_').map(Number);
+          if (cw > w || cp > p) delete cls.cellColors[key];
+        });
+      }
+
       saveState();
       renderTeaching();
       renderBriefing();
@@ -2401,6 +2464,22 @@
       renderBriefing();
       closeModal('planModal');
       showToast('已刪除事項');
+    });
+
+    // 課程進度表單格底色（自訂色與清除鈕）
+    on('cellCustomColorInput', 'change', (e) => {
+      const w = parseInt(document.getElementById('cellColorWeek').value, 10);
+      const p = parseInt(document.getElementById('cellColorPeriod').value, 10);
+      const wholeWeek = !!document.getElementById('cellColorApplyWeek').checked;
+      if (w >= 1 && p >= 1) applyCellBgColor(w, p, e.target.value, wholeWeek);
+    });
+
+    on('clearCellColorBtn', 'click', () => {
+      const w = parseInt(document.getElementById('cellColorWeek').value, 10);
+      const p = parseInt(document.getElementById('cellColorPeriod').value, 10);
+      const wholeWeek = !!document.getElementById('cellColorApplyWeek').checked;
+      if (w >= 1 && p >= 1) applyCellBgColor(w, p, '', wholeWeek);
+      closeModal('cellColorModal');
     });
   }
 
@@ -2556,7 +2635,6 @@
         if (!isDragging) return;
         let scrolled = false;
 
-        // 優先支援固定課表視窗內部上下捲動
         const tableWrap = document.querySelector('#tab-teaching .table-wrapper');
         if (tableWrap && tableWrap.scrollHeight > tableWrap.clientHeight) {
           const rect = tableWrap.getBoundingClientRect();
@@ -2674,7 +2752,6 @@
           const item = cls.items.find(i => i.id === itemId);
           const isStaging = item && (!item.location || item.location.type !== 'cell');
 
-          // 手機／平板點一下待排項目：直接進入「點選排課」模式（電腦滑鼠不觸發）
           if (isStaging && (isTouch || isMobileOrTouch())) {
             movingPlanId = itemId;
             renderTeaching();
@@ -2766,11 +2843,15 @@
     const toggleBtn = document.getElementById('toggleMultiSelectBtn');
     const stagingMultiBtn = document.getElementById('stagingMultiBtn');
 
-    batchBar.classList.toggle('hidden', !isMultiSelectMode);
-    toggleBtn.classList.toggle('active-toggle', isMultiSelectMode);
-    stagingMultiBtn.classList.toggle('active-toggle', isMultiSelectMode);
-    toggleBtn.textContent = isMultiSelectMode ? '✓ 退出多選' : '☑ 多選複製';
-    stagingMultiBtn.textContent = isMultiSelectMode ? '退出多選' : '☑ 多選';
+    if (batchBar) batchBar.classList.toggle('hidden', !isMultiSelectMode);
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('active-toggle', isMultiSelectMode);
+      toggleBtn.textContent = isMultiSelectMode ? '✓ 退出多選' : '☑ 多選複製';
+    }
+    if (stagingMultiBtn) {
+      stagingMultiBtn.classList.toggle('active-toggle', isMultiSelectMode);
+      stagingMultiBtn.textContent = isMultiSelectMode ? '退出多選' : '☑ 多選';
+    }
     document.getElementById('batchSelectedCount').textContent = selectedPlanIds.size;
 
     const targetSelect = document.getElementById('batchTargetClassSelect');
@@ -2780,27 +2861,6 @@
       .join('');
     targetSelect.value = state.teaching.classes.some(c => c.id === prevTarget) ? prevTarget : cls.id;
 
-    // 電腦版班級切換列
-    const tabsWrap = document.getElementById('classTabsContainer');
-    if (tabsWrap) {
-      tabsWrap.innerHTML = '';
-      state.teaching.classes.forEach(c => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `class-tab-btn${c.id === cls.id ? ' active' : ''}`;
-        btn.textContent = c.name;
-        btn.addEventListener('click', () => {
-          state.teaching.activeClassId = c.id;
-          selectedPlanIds.clear();
-          movingPlanId = null;
-          saveState();
-          renderTeaching();
-        });
-        tabsWrap.appendChild(btn);
-      });
-    }
-
-    // 行動端目前班級與下拉清單
     // 班級切換清單（班級設定視窗內）
     const tabsWrap = document.getElementById('classTabsContainer');
     if (tabsWrap) {
@@ -2893,6 +2953,7 @@
         const tr = document.createElement('tr');
         const isCurrentTodayRow = todaySlots.some(s => s.week === w && s.period === p);
         const slotInfo = getSlotDateInfo(cls, w, p);
+        const cellBg = getCellBgColor(cls, w, p);
 
         if (p === 1) {
           const tdWeek = document.createElement('td');
@@ -2910,6 +2971,7 @@
 
         const tdPeriod = document.createElement('td');
         tdPeriod.className = 'period-cell';
+        if (cellBg) tdPeriod.style.backgroundColor = cellBg;
         const pinLabel = isCurrentTodayRow ? (isPinned ? '★ 今日進度' : '● 今日進度') : '設為今日';
         const pinClass = isCurrentTodayRow ? (isPinned ? 'is-pinned' : 'is-auto-today') : '';
 
@@ -2922,11 +2984,19 @@
 
         tdPeriod.innerHTML = `
           <div class="period-cell-inner">
-            <span>第 ${p} 節</span>
+            <div class="period-title-row">
+              <span>第 ${p} 節</span>
+              <button type="button" class="cell-color-btn${cellBg ? ' has-color' : ''}" style="${cellBg ? `background:${cellBg};` : ''}" title="設定此節背景顏色（區分單元）" aria-label="設定第 ${w} 週第 ${p} 節背景顏色"></button>
+            </div>
             ${periodDateHtml}
             <button type="button" class="pin-today-btn ${pinClass}" title="指定此節為首頁 Today's Briefing 的今日進度">${pinLabel}</button>
           </div>
         `;
+
+        tdPeriod.querySelector('.cell-color-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openCellColorModal(w, p);
+        });
 
         tdPeriod.querySelector('.pin-today-btn').addEventListener('click', () => {
           if (isPinned && isCurrentTodayRow) {
@@ -2948,6 +3018,13 @@
         tdContent.dataset.dropType = 'cell';
         tdContent.dataset.week = w;
         tdContent.dataset.period = p;
+        if (cellBg) tdContent.style.backgroundColor = cellBg;
+
+        tdContent.addEventListener('contextmenu', (e) => {
+          if (e.target.closest('.plan-chip')) return;
+          e.preventDefault();
+          openCellColorModal(w, p);
+        });
 
         const itemsWrap = document.createElement('div');
         itemsWrap.className = 'cell-items';
@@ -2985,7 +3062,9 @@
     isOverviewOpen = false;
     const overlay = document.getElementById('scheduleOverviewOverlay');
     if (overlay) overlay.classList.add('hidden');
-    document.body.classList.remove('is-overview-open');
+    if (!isNoteFsOpen) {
+      document.body.classList.remove('is-overview-open');
+    }
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
@@ -3179,13 +3258,11 @@
     grid.style.setProperty('--ov-periods', cls.periods);
     grid.innerHTML = '';
 
-    // 左上角表頭
     const corner = document.createElement('div');
     corner.className = 'ov-corner';
     corner.textContent = '週 \\ 節';
     grid.appendChild(corner);
 
-    // 各節次欄表頭
     for (let p = 1; p <= cls.periods; p++) {
       const wd = cls.periodWeekdays[p - 1] || 0;
       const colHead = document.createElement('div');
@@ -3194,7 +3271,6 @@
       grid.appendChild(colHead);
     }
 
-    // 逐週渲染矩陣格子
     for (let w = 1; w <= cls.weeks; w++) {
       const weekHead = document.createElement('div');
       weekHead.className = 'ov-week-head';
@@ -3210,6 +3286,7 @@
       for (let p = 1; p <= cls.periods; p++) {
         const slotInfo = getSlotDateInfo(cls, w, p);
         const isToday = todaySlots.some(s => s.week === w && s.period === p);
+        const cellBg = getCellBgColor(cls, w, p);
         const cellItems = cls.items.filter(
           i => i.location && i.location.type === 'cell' && i.location.week === w && i.location.period === p
         );
@@ -3218,16 +3295,28 @@
         cell.className = `ov-cell ov-drop-zone${isToday ? ' is-today' : ''}`;
         cell.dataset.week = w;
         cell.dataset.period = p;
+        if (cellBg) cell.style.backgroundColor = cellBg;
 
-        if (slotInfo.shortDate || isToday) {
-          const head = document.createElement('div');
-          head.className = 'ov-cell-head';
-          head.innerHTML = `
-            <span class="ov-cell-date">${slotInfo.shortDate ? `${slotInfo.shortDate}${slotInfo.weekdayShort ? `(${slotInfo.weekdayShort})` : ''}` : ''}</span>
+        cell.addEventListener('contextmenu', (e) => {
+          if (e.target.closest('.ov-chip')) return;
+          e.preventDefault();
+          openCellColorModal(w, p);
+        });
+
+        const head = document.createElement('div');
+        head.className = 'ov-cell-head';
+        head.innerHTML = `
+          <span class="ov-cell-date">${slotInfo.shortDate ? `${slotInfo.shortDate}${slotInfo.weekdayShort ? `(${slotInfo.weekdayShort})` : ''}` : ''}</span>
+          <span class="ov-cell-head-right">
             ${isToday ? '<span class="ov-today-tag">今日</span>' : ''}
-          `;
-          cell.appendChild(head);
-        }
+            <button type="button" class="cell-color-btn${cellBg ? ' has-color' : ''}" style="${cellBg ? `background:${cellBg};` : ''}" title="設定此節背景顏色" aria-label="設定第 ${w} 週第 ${p} 節背景顏色"></button>
+          </span>
+        `;
+        head.querySelector('.cell-color-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openCellColorModal(w, p);
+        });
+        cell.appendChild(head);
 
         const itemsWrap = document.createElement('div');
         itemsWrap.className = 'ov-items';
@@ -3295,6 +3384,7 @@
       if (searchEl) searchEl.value = '';
       renderTodos();
     });
+
     on('openSourceModalBtn', 'click', () => {
       renderSourceManager();
       openModal('sourceModal');
@@ -3311,7 +3401,7 @@
       renderSourceOptions();
       renderSourceManager();
       renderTodos();
-      renderNotes(); // ◀ 補這一行在這裡
+      renderNotes();
       renderBriefing();
       showToast(`已新增來源「${name}」`);
     });
@@ -3567,7 +3657,6 @@
 
     menu.appendChild(listEl);
 
-    // 選單內直接新增共用來源
     const addRow = document.createElement('div');
     addRow.className = 'source-picker-add-row';
     const nextColor = SOURCE_COLOR_PRESETS[state.sources.length % SOURCE_COLOR_PRESETS.length];
@@ -3628,6 +3717,7 @@
       const targetId = document.getElementById('sourceColorTargetId').value;
       if (targetId) applySourceColorChange(targetId, e.target.value);
     });
+
     on('newSourceColor', 'input', (e) => {
       const picked = (e.target.value || '').toLowerCase();
       document.querySelectorAll('#newSourceColorPresets .swatch').forEach(s => {
@@ -4058,7 +4148,6 @@
       showToast('已更新活動資訊');
     });
 
-    // 小日曆切換與快速帶入日期
     on('calPrevBtn', 'click', () => {
       calMonth -= 1;
       if (calMonth < 0) {
@@ -4283,7 +4372,6 @@
     const today = getTodayStr();
     monthLabel.textContent = `${calYear} 年 ${calMonth + 1} 月`;
 
-    // 整理每日活動分類（upcoming / past）
     const eventMap = {};
     state.events.forEach(evt => {
       if (!eventMap[evt.date]) eventMap[evt.date] = { upcoming: 0, past: 0 };
@@ -4680,7 +4768,6 @@
     const editorEl = document.getElementById('noteContent');
     const toolbarEl = document.getElementById('noteEditorToolbar');
 
-    // 工具列按鈕（阻止 mousedown 搶焦點，確保選取文字不斷掉）
     if (toolbarEl && editorEl) {
       toolbarEl.querySelectorAll('[data-note-cmd]').forEach(btn => {
         btn.addEventListener('mousedown', (e) => e.preventDefault());
@@ -4700,14 +4787,12 @@
         }
       });
 
-      // 貼上時一律轉為純文字，避免外部網頁字體或底色弄亂筆記本
       editorEl.addEventListener('paste', (e) => {
         e.preventDefault();
         const text = (e.clipboardData || window.clipboardData).getData('text/plain');
         document.execCommand('insertText', false, text);
       });
 
-      // 刪空時清掉瀏覽器殘留的 <br>，讓 placeholder 正常出現
       editorEl.addEventListener('input', () => {
         if (editorEl.textContent.trim() === '' && !editorEl.querySelector('li')) {
           editorEl.innerHTML = '';

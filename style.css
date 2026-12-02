@@ -4510,3 +4510,134 @@ input[type="date"] {
     padding: 2px 5px;
   }
 }
+
+/* ==================== 課程進度表：單格背景顏色（一般課表 ＋ 全螢幕總覽） ==================== */
+.period-title-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cell-color-btn {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.72);
+  padding: 0;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: transform 0.15s, opacity 0.15s, border-color 0.15s;
+}
+
+.cell-color-btn:hover {
+  opacity: 1;
+  transform: scale(1.18);
+  border-color: var(--accent);
+}
+
+.cell-color-btn.has-color {
+  border-style: solid;
+  border-color: rgba(51, 48, 46, 0.28);
+  opacity: 1;
+}
+
+/* 今日進度改以左側色條保留標示，不與自訂單元底色衝突 */
+.drop-cell.today-highlight {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ov-cell-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ov-cell .cell-color-btn {
+  width: 12px;
+  height: 12px;
+  opacity: 0.4;
+}
+
+.ov-cell:hover .cell-color-btn,
+.ov-cell .cell-color-btn.has-color {
+  opacity: 1;
+}
+
+/* 單格底色選擇視窗 */
+.cell-color-week-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  cursor: pointer;
+}
+
+.cell-color-week-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cell-color-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.cell-color-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.cell-color-swatch-btn:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.cell-color-swatch-btn.is-active {
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.cell-color-swatch-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(51, 48, 46, 0.16);
+}
+
+@media (max-width: 720px) {
+  .period-title-row {
+    gap: 3px;
+  }
+
+  .cell-color-btn {
+    width: 12px;
+    height: 12px;
+  }
+
+  .ov-cell .cell-color-btn {
+    width: 10px;
+    height: 10px;
+  }
+}

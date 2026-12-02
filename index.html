@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -1013,6 +1013,33 @@
     </div>
   </div>
 
+<!-- ==================== Modal：課程進度表單格底色選擇 ==================== -->
+  <div id="cellColorModal" class="modal-backdrop source-color-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="cellColorModalTitle">設定節次背景顏色</h3>
+        <button type="button" class="modal-close" data-close="cellColorModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="cellColorWeek" />
+        <input type="hidden" id="cellColorPeriod" />
+        <label class="cell-color-week-toggle">
+          <input type="checkbox" id="cellColorApplyWeek" />
+          <span id="cellColorApplyWeekLabel">同時套用至本週全部節次</span>
+        </label>
+        <div id="cellColorSwatches" class="cell-color-grid"></div>
+        <div class="source-custom-color-row">
+          <span>自訂其他底色</span>
+          <input type="color" id="cellCustomColorInput" value="#EEF4EC" />
+        </div>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="clearCellColorBtn" class="btn-ghost">清除底色</button>
+        <button type="button" class="btn-primary" data-close="cellColorModal">完成</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== 全螢幕課表總覽模式 ==================== -->
   <div id="scheduleOverviewOverlay" class="overview-overlay hidden" role="dialog" aria-modal="true" aria-label="全螢幕課表總覽">
     <div class="overview-topbar">
@@ -1073,6 +1100,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=32"></script>
+  <script src="script.js?v=33"></script>
 </body>
 </html>
