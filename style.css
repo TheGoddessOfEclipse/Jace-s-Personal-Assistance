@@ -4661,3 +4661,174 @@ input[type="date"] {
 .ov-cell {
   -webkit-touch-callout: none;
 }
+
+/* ==================== Briefing 教學進度合併卡片（今日 1 則 ＋ 下堂課 1 則） ==================== */
+.unified-teaching-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 16px;
+}
+
+.unified-teaching-group.is-all-done {
+  opacity: 0.72;
+}
+
+.utg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.utg-header-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.utg-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: 0.03em;
+}
+
+.utg-count-badge {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 2px 10px;
+}
+
+.utg-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.utg-slot-row {
+  display: grid;
+  grid-template-columns: minmax(165px, auto) 1fr;
+  gap: 6px 16px;
+  align-items: start;
+}
+
+.utg-slot-row + .utg-slot-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.utg-slot-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.utg-class-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 99px;
+  padding: 2px 10px;
+  line-height: 1.4;
+}
+
+.utg-slot-info {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.utg-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.utg-item-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.utg-item-row:hover {
+  background: rgba(91, 110, 92, 0.07);
+}
+
+.utg-checkbox {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.utg-item-name {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+.utg-item-type {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 1px 8px;
+  line-height: 1.4;
+}
+
+.utg-item-desc {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  word-break: break-word;
+}
+
+.utg-item-desc::before {
+  content: '｜';
+  margin-right: 4px;
+  opacity: 0.45;
+}
+
+.utg-item-row.is-done {
+  opacity: 0.52;
+}
+
+.utg-item-row.is-done .utg-item-name {
+  text-decoration: line-through;
+}
+
+@media (max-width: 720px) {
+  .unified-teaching-group {
+    padding: 12px 13px;
+    gap: 8px;
+  }
+
+  .utg-slot-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .utg-slot-meta {
+    padding-top: 0;
+  }
+
+  .utg-item-row {
+    padding: 4px 4px;
+  }
+}

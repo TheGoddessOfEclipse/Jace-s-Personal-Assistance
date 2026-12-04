@@ -1591,88 +1591,98 @@
     let rowCount = 0;
     let hiddenDismissedPlansCount = 0;
 
-    // 1. 教學進度（各班今日進度 + 下堂課進度）
+    // 1. 教學進度（合併為「今日教學進度」1 則 ＋「下堂課教學進度」1 則）
+    const todayTeachingGroups = [];
+    const nextTeachingGroups = [];
+
     state.teaching.classes.forEach(cls => {
       const { todaySlots, nextSlots } = getClassLessonBriefing(cls);
 
-      todaySlots.forEach(todaySlot => {
-        if (!todaySlot || todaySlot.items.length === 0) return;
-        const dateSuffix = todaySlot.shortDate ? `・${todaySlot.shortDate}(${todaySlot.weekdayShort})` : '';
-        todaySlot.items.forEach(item => {
+      todaySlots.forEach(slot => {
+        if (!slot || slot.items.length === 0) return;
+        const visibleItems = [];
+        slot.items.forEach(item => {
           if (item.dismissedDate === today) {
             hiddenDismissedPlansCount++;
             return;
           }
           if (!item.completed) teachingPending++;
-          rowCount++;
-          const li = document.createElement('li');
-          li.className = `unified-row${item.completed ? ' is-done' : ''}`;
-          li.innerHTML = `
-            <label class="unified-check-label">
-              <input type="checkbox" class="briefing-checkbox" ${item.completed ? 'checked' : ''} />
-              <div class="unified-body">
-                <div class="unified-main-line">
-                  <span class="origin-tag origin-teaching">來自 教學進度平台</span>
-                  <span class="origin-slash">/</span>
-                  <span class="unified-sub-pill">${escapeHtml(cls.name)}・今日進度（W${todaySlot.week}-第${todaySlot.period}節${dateSuffix}）</span>
-                  <span class="unified-content-title">
-                    <span class="color-dot" style="background:${item.color}"></span>
-                    ${escapeHtml(item.name)}${item.type ? `（${escapeHtml(item.type)}）` : ''}
-                  </span>
-                </div>
-                ${item.desc ? `<div class="unified-sub-line">備註：${escapeHtml(item.desc)}</div>` : ''}
-              </div>
-            </label>
-          `;
-
-          li.querySelector('input').addEventListener('change', (e) => {
-            if (e.target.checked) {
-              e.target.checked = false;
-              openPlanResolveModal(cls, item);
-              return;
-            }
-            item.completed = false;
-            item.completedAt = null;
-            saveState();
-            renderTeaching();
-            renderBriefing();
-            showToast(`已恢復「${item.name}」為未完成`);
-          });
-
-          listEl.appendChild(li);
+          visibleItems.push(item);
         });
+        if (visibleItems.length > 0) {
+          todayTeachingGroups.push({ cls, slot, items: visibleItems });
+        }
       });
 
-      nextSlots.forEach(nextSlot => {
-        if (!nextSlot || nextSlot.items.length === 0) return;
-        const dateSuffix = nextSlot.shortDate ? `・${nextSlot.shortDate}(${nextSlot.weekdayShort})` : '';
-        nextSlot.items.forEach(item => {
+      nextSlots.forEach(slot => {
+        if (!slot || slot.items.length === 0) return;
+        const visibleItems = [];
+        slot.items.forEach(item => {
           if (item.dismissedDate === today) {
             hiddenDismissedPlansCount++;
             return;
           }
-          rowCount++;
-          const li = document.createElement('li');
-          li.className = `unified-row is-next-preview${item.completed ? ' is-done' : ''}`;
-          li.innerHTML = `
-            <label class="unified-check-label">
-              <input type="checkbox" class="briefing-checkbox" ${item.completed ? 'checked' : ''} />
-              <div class="unified-body">
-                <div class="unified-main-line">
-                  <span class="origin-tag origin-teaching">來自 教學進度平台</span>
-                  <span class="origin-slash">/</span>
-                  <span class="unified-sub-pill">${escapeHtml(cls.name)}・下堂課進度（W${nextSlot.week}-第${nextSlot.period}節${dateSuffix}）</span>
-                  <span class="unified-content-title">
-                    <span class="color-dot" style="background:${item.color}"></span>
-                    ${escapeHtml(item.name)}${item.type ? `（${escapeHtml(item.type)}）` : ''}
-                  </span>
-                </div>
-                ${item.desc ? `<div class="unified-sub-line">備註：${escapeHtml(item.desc)}</div>` : ''}
-              </div>
-            </label>
+          visibleItems.push(item);
+        });
+        if (visibleItems.length > 0) {
+          nextTeachingGroups.push({ cls, slot, items: visibleItems });
+        }
+      });
+    });
+
+    const appendMergedTeachingEntry = (groups, isNext) => {
+      if (groups.length === 0) return;
+      rowCount++;
+
+      const totalItems = groups.reduce((sum, g) => sum + g.items.length, 0);
+      const doneItems = groups.reduce((sum, g) => sum + g.items.filter(i => i.completed).length, 0);
+      const allDone = totalItems > 0 && doneItems === totalItems;
+      const countLabel = !isNext && doneItems > 0
+        ? (allDone ? `已完成 ${totalItems} 項` : `進度 ${doneItems}/${totalItems}`)
+        : `共 ${totalItems} 項`;
+
+      const li = document.createElement('li');
+      li.className = `unified-row unified-teaching-group${isNext ? ' is-next-preview' : ''}${allDone ? ' is-all-done' : ''}`;
+      li.innerHTML = `
+        <div class="utg-header">
+          <div class="utg-header-left">
+            <span class="origin-tag origin-teaching">來自 教學進度平台</span>
+            <span class="origin-slash">/</span>
+            <span class="utg-title">${isNext ? '下堂課教學進度' : '今日教學進度'}</span>
+          </div>
+          <span class="utg-count-badge">${countLabel}</span>
+        </div>
+        <div class="utg-groups"></div>
+      `;
+
+      const groupsWrap = li.querySelector('.utg-groups');
+
+      groups.forEach(({ cls, slot, items }) => {
+        const dateSuffix = slot.shortDate ? `・${slot.shortDate}(${slot.weekdayShort})` : '';
+        const slotRow = document.createElement('div');
+        slotRow.className = 'utg-slot-row';
+        slotRow.innerHTML = `
+          <div class="utg-slot-meta">
+            <span class="utg-class-name">${escapeHtml(cls.name)}</span>
+            <span class="utg-slot-info">W${slot.week}-第${slot.period}節${dateSuffix}</span>
+          </div>
+          <div class="utg-items-list"></div>
+        `;
+
+        const itemsWrap = slotRow.querySelector('.utg-items-list');
+
+        items.forEach(item => {
+          const itemLabel = document.createElement('label');
+          itemLabel.className = `utg-item-row${item.completed ? ' is-done' : ''}`;
+          itemLabel.innerHTML = `
+            <input type="checkbox" class="briefing-checkbox utg-checkbox" ${item.completed ? 'checked' : ''} />
+            <span class="color-dot" style="background:${item.color}"></span>
+            <span class="utg-item-name">${escapeHtml(item.name)}</span>
+            ${item.type ? `<span class="utg-item-type">${escapeHtml(item.type)}</span>` : ''}
+            ${item.desc ? `<span class="utg-item-desc">${escapeHtml(item.desc)}</span>` : ''}
           `;
 
-          li.querySelector('input').addEventListener('change', (e) => {
+          itemLabel.querySelector('input').addEventListener('change', (e) => {
             if (e.target.checked) {
               e.target.checked = false;
               openPlanResolveModal(cls, item);
@@ -1686,10 +1696,17 @@
             showToast(`已恢復「${item.name}」為未完成`);
           });
 
-          listEl.appendChild(li);
+          itemsWrap.appendChild(itemLabel);
         });
+
+        groupsWrap.appendChild(slotRow);
       });
-    });
+
+      listEl.appendChild(li);
+    };
+
+    appendMergedTeachingEntry(todayTeachingGroups, false);
+    appendMergedTeachingEntry(nextTeachingGroups, true);
 
     // 2. 七日內或已到提醒日的活動（排除暫停提醒尚未到期者）
     const activeWindowEvents = state.events.filter(
