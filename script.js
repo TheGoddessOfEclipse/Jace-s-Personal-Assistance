@@ -28,6 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
+  const SCHEMA_VERSION = 2;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -491,6 +492,7 @@
     const payload = JSON.parse(JSON.stringify(state));
     payload._syncClient = CLIENT_ID;
     payload._syncSeq = localSyncSeq;
+    payload._schemaVersion = SCHEMA_VERSION;
 
     dbRef.update(payload)
       .then(() => {
@@ -528,6 +530,12 @@
         const cloudData = snapshot.val();
         if (!cloudData) {
           pushToCloud();
+          return;
+        }
+        if ((cloudData._schemaVersion || 1) > SCHEMA_VERSION) {
+          stopCloudSync();
+          setSyncStatus('error', '⚠️ 偵測到新版資料，請重新整理');
+          showToast('雲端已有較新版本資料，已鎖定同步避免覆蓋，請按 Ctrl+Shift+R 重新整理');
           return;
         }
 
