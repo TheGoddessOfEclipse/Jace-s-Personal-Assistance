@@ -5875,6 +5875,21 @@
     let tableHtml = '';
 
     if (scope === 'grades') {
+      const minCols = 6;
+      const blankCount = Math.max(0, minCols - gb.gradeColumns.length);
+      const dataColStyle = blankCount > 0 ? ' style="width:84px;"' : '';
+
+      const colGroupHtml = `
+        <colgroup>
+          <col style="width:44px;" />
+          <col style="width:36px;" />
+          <col style="width:68px;" />
+          ${gb.gradeColumns.map(() => `<col${dataColStyle} />`).join('')}
+          ${Array.from({ length: blankCount }, () => '<col style="width:84px;" />').join('')}
+          <col style="width:66px;" />
+        </colgroup>
+      `;
+
       const headCols = gb.gradeColumns
         .map(col => {
           const passScore = getColPassScore(col);
@@ -5882,6 +5897,7 @@
           return `<th>${escapeHtml(col.title)}<div class="sub">${escapeHtml(subParts)}</div></th>`;
         })
         .join('');
+      const blankHeadCols = Array.from({ length: blankCount }, () => '<th class="blank-col">&nbsp;</th>').join('');
 
       const studentAvgs = [];
       const studentThresholds = [];
@@ -5918,6 +5934,7 @@
             ${note ? `<div class="note-txt">${escapeHtml(note)}</div>` : ''}
           </td>`;
         }).join('');
+        const blankBodyCells = Array.from({ length: blankCount }, () => '<td class="blank-col">&nbsp;</td>').join('');
 
         const avg = computeStudentAverage(gb, stu.id);
         const stuThreshold = computeStudentPassThreshold(gb, stu.id);
@@ -5932,6 +5949,7 @@
           <td>${escapeHtml(stu.seatNo || '—')}</td>
           <td class="stu-name">${escapeHtml(stu.name)}</td>
           ${scoreCells}
+          ${blankBodyCells}
           <td class="avg-col${avgFail ? ' fail' : ''}">${avg !== null ? avg.toFixed(1) : '—'}</td>
         </tr>`;
       }).join('');
@@ -5950,6 +5968,7 @@
         const colAvg = count > 0 ? sum / count : null;
         return `<td class="${colAvg !== null && colAvg < passScore ? 'fail' : ''}">${colAvg !== null ? colAvg.toFixed(1) : '—'}</td>`;
       }).join('');
+      const blankFootCells = Array.from({ length: blankCount }, () => '<td class="blank-col">&nbsp;</td>').join('');
 
       const overall = studentAvgs.length > 0
         ? studentAvgs.reduce((a, b) => a + b, 0) / studentAvgs.length
@@ -5960,13 +5979,15 @@
 
       tableHtml = `
         <table>
+          ${colGroupHtml}
           <thead>
             <tr>
-              <th style="width:46px;">班級</th>
-              <th style="width:38px;">座號</th>
-              <th style="width:68px;">姓名</th>
+              <th>班級</th>
+              <th>座號</th>
+              <th>姓名</th>
               ${headCols}
-              <th class="avg-col" style="width:62px;">目前平均</th>
+              ${blankHeadCols}
+              <th class="avg-col">目前平均</th>
             </tr>
           </thead>
           <tbody>${bodyRows}</tbody>
@@ -5974,15 +5995,32 @@
             <tr>
               <td colspan="3" class="foot-label">目前平均分數</td>
               ${footCols}
+              ${blankFootCells}
               <td class="avg-col${overall !== null && overall < overallThreshold ? ' fail' : ''}">${overall !== null ? overall.toFixed(1) : '—'}</td>
             </tr>
           </tfoot>
         </table>
       `;
     } else {
+      const minCols = 5;
+      const blankCount = Math.max(0, minCols - gb.hwColumns.length);
+      const dataColStyle = blankCount > 0 ? ' style="width:99px;"' : '';
+
+      const colGroupHtml = `
+        <colgroup>
+          <col style="width:44px;" />
+          <col style="width:36px;" />
+          <col style="width:68px;" />
+          ${gb.hwColumns.map(() => `<col${dataColStyle} />`).join('')}
+          ${Array.from({ length: blankCount }, () => '<col style="width:99px;" />').join('')}
+          <col style="width:75px;" />
+        </colgroup>
+      `;
+
       const headCols = gb.hwColumns
         .map(col => `<th>${escapeHtml(col.title)}${col.date ? `<div class="sub">${escapeHtml(col.date)}</div>` : ''}</th>`)
         .join('');
+      const blankHeadCols = Array.from({ length: blankCount }, () => '<th class="blank-col">&nbsp;</th>').join('');
 
       const bodyRows = sortedStudents.map(stu => {
         const stuSubs = gb.submissions[stu.id] || {};
@@ -6001,12 +6039,14 @@
             ${st === '未繳交' && reason ? `<div class="reason-txt">${escapeHtml(reason)}</div>` : ''}
           </td>`;
         }).join('');
+        const blankBodyCells = Array.from({ length: blankCount }, () => '<td class="blank-col">&nbsp;</td>').join('');
 
         return `<tr>
           <td>${escapeHtml(stu.className || '—')}</td>
           <td>${escapeHtml(stu.seatNo || '—')}</td>
           <td class="stu-name">${escapeHtml(stu.name)}</td>
           ${hwCells}
+          ${blankBodyCells}
           <td class="avg-col">已交 ${doneCount}/${gb.hwColumns.length}${missingCount > 0 ? `<div class="fail">未交 ${missingCount}</div>` : ''}</td>
         </tr>`;
       }).join('');
@@ -6021,16 +6061,19 @@
         });
         return `<td>已交 ${colDone}/${sortedStudents.length}${colMissing > 0 ? `<div class="fail">未交 ${colMissing}</div>` : ''}</td>`;
       }).join('');
+      const blankFootCells = Array.from({ length: blankCount }, () => '<td class="blank-col">&nbsp;</td>').join('');
 
       tableHtml = `
         <table>
+          ${colGroupHtml}
           <thead>
             <tr>
-              <th style="width:46px;">班級</th>
-              <th style="width:38px;">座號</th>
-              <th style="width:68px;">姓名</th>
+              <th>班級</th>
+              <th>座號</th>
+              <th>姓名</th>
               ${headCols}
-              <th class="avg-col" style="width:74px;">繳交統計</th>
+              ${blankHeadCols}
+              <th class="avg-col">繳交統計</th>
             </tr>
           </thead>
           <tbody>${bodyRows}</tbody>
@@ -6038,6 +6081,7 @@
             <tr>
               <td colspan="3" class="foot-label">繳交人數統計</td>
               ${footCols}
+              ${blankFootCells}
               <td class="avg-col">共 ${gb.hwColumns.length} 項</td>
             </tr>
           </tfoot>
@@ -6061,26 +6105,27 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 18px;
+      padding: 18px 16px 32px;
       font-family: 'Iansui', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
       color: #2E2B29;
-      background: #FFFFFF;
+      background: #ECE8E0;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     .no-print {
+      max-width: 210mm;
+      margin: 0 auto 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
       padding: 10px 14px;
-      margin-bottom: 14px;
       background: #F5F1EA;
       border: 1px solid #DDD5C9;
       border-radius: 8px;
       font-size: 13px;
     }
-    .no-print-actions { display: flex; gap: 8px; }
+    .no-print-actions { display: flex; gap: 8px; flex-shrink: 0; }
     .no-print button {
       padding: 6px 14px;
       border-radius: 6px;
@@ -6095,6 +6140,15 @@
       background: #5B6E5C;
       border-color: #5B6E5C;
       color: #FFFFFF;
+    }
+    .paper-sheet {
+      width: 100%;
+      max-width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      padding: 10mm;
+      background: #FFFFFF;
+      box-shadow: 0 4px 18px rgba(46, 43, 41, 0.12);
     }
     .doc-header {
       display: flex;
@@ -6117,18 +6171,23 @@
     }
     table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
       font-size: 11.5px;
     }
     th, td {
       border: 1px solid #C9C1B6;
-      padding: 5px 5px;
+      padding: 5px 4px;
       text-align: center;
       vertical-align: middle;
+      word-break: break-word;
     }
     thead th {
       background: #F4EFE6;
       font-weight: 600;
+    }
+    thead th.blank-col {
+      background: #F8F5EF;
     }
     thead .sub {
       font-size: 9.5px;
@@ -6187,8 +6246,17 @@
     }
     tr { page-break-inside: avoid; }
     @media print {
-      body { padding: 0; }
+      body {
+        padding: 0;
+        background: #FFFFFF;
+      }
       .no-print { display: none !important; }
+      .paper-sheet {
+        max-width: none;
+        min-height: 0;
+        padding: 0;
+        box-shadow: none;
+      }
     }
   </style>
 </head>
@@ -6200,16 +6268,18 @@
       <button type="button" onclick="window.close()">關閉</button>
     </div>
   </div>
-  <div class="doc-header">
-    <h1>${escapeHtml(cls.name)}｜${escapeHtml(scopeLabel)}</h1>
-    <div class="doc-meta">人數：${sortedStudents.length} 人｜排序：${escapeHtml(getGbSortLabel(gb.sortBy))}｜匯出日期：${escapeHtml(getTodayStr())}</div>
+  <div class="paper-sheet">
+    <div class="doc-header">
+      <h1>${escapeHtml(cls.name)}｜${escapeHtml(scopeLabel)}</h1>
+      <div class="doc-meta">人數：${sortedStudents.length} 人｜排序：${escapeHtml(getGbSortLabel(gb.sortBy))}｜匯出日期：${escapeHtml(getTodayStr())}</div>
+    </div>
+    ${tableHtml}
   </div>
-  ${tableHtml}
   <script>
     window.addEventListener('load', () => {
       setTimeout(() => { window.print(); }, 350);
     });
-  </script>
+  <\/script>
 </body>
 </html>`;
 
