@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=23" />
+  <link rel="stylesheet" href="style.css?v=25" />
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -157,6 +157,11 @@
           <button type="button" id="openClassSettingsBtn" class="btn-ghost">班級設定</button>
           <button type="button" id="openScheduleConfigBtn" class="btn-ghost">課表設定</button>
           <button type="button" id="openAddPlanBtn" class="btn-primary">＋ 新增進度</button>
+          <button type="button" id="openGradebookBtn" class="btn-ghost" title="管理平時成績與作業繳交紀錄">📊 成績管理</button>
+          <button type="button" id="openTeachingColorBtn" class="btn-ghost teaching-color-trigger-btn" title="設定教學進度在首頁的統一標籤顏色">
+            <span id="teachingColorDot" class="source-picker-dot"></span>
+            <span>首頁標籤色</span>
+          </button>
           <button type="button" id="openFullscreenOverviewBtn" class="btn-ghost" title="全螢幕總覽課表">⛶ 全螢幕總覽</button>
         </div>
       </div>
@@ -305,6 +310,9 @@
             </button>
           </div>
           <div class="filters">
+            <select id="eventFilterSource" aria-label="篩選活動來源">
+              <option value="all">全部來源</option>
+            </select>
             <input type="text" id="eventSearchInput" placeholder="搜尋活動名稱或地點..." />
           </div>
         </div>
@@ -538,6 +546,12 @@
         <div class="field">
           <label for="editEventName">活動名稱</label>
           <input type="text" id="editEventName" />
+        </div>
+        <div class="field">
+          <label>活動來源（右鍵或長按可改色）</label>
+          <div class="source-picker" data-source-picker="editEventSource">
+            <input type="hidden" id="editEventSource" />
+          </div>
         </div>
         <div class="field-row">
           <div class="field">
@@ -811,7 +825,7 @@
       </div>
       <div class="modal-body form-stack">
         <input type="hidden" id="sourceColorTargetId" />
-        <p class="hint">點選色票將立即同步套用至「待辦事項」與「線上筆記本」：</p>
+        <p id="sourceColorModalHint" class="hint">點選色票將立即同步套用至「待辦事項」、「活動提醒」與「線上筆記本」：</p>
         <div id="sourceColorSwatches" class="source-color-grid"></div>
         <div class="source-custom-color-row">
           <span>自訂其他顏色</span>
@@ -981,6 +995,12 @@
           <label for="eventName">活動名稱 *</label>
           <input type="text" id="eventName" placeholder="例如：全校登革熱防治宣導、英語朗讀比賽" />
         </div>
+        <div class="field">
+          <label>活動來源（右鍵或長按可改色）</label>
+          <div class="source-picker" data-source-picker="eventSource">
+            <input type="hidden" id="eventSource" />
+          </div>
+        </div>
         <div class="field-row">
           <div class="field">
             <label for="eventDate">發生日期 *</label>
@@ -1096,10 +1116,184 @@
     </div>
   </div>
   
+  <!-- ==================== 全螢幕成績管理系統（教學進度平台附屬） ==================== -->
+  <div id="gradebookOverlay" class="overview-overlay hidden" role="dialog" aria-modal="true" aria-label="成績管理系統">
+    <div class="overview-topbar gb-topbar">
+      <div class="overview-topbar-left">
+        <span class="overview-title">成績管理</span>
+        <select id="gbClassSelect" class="overview-class-select" aria-label="切換班級"></select>
+        <div class="gb-subtabs" role="tablist">
+          <button type="button" class="gb-subtab active" data-gb-tab="grades">平時成績</button>
+          <button type="button" class="gb-subtab" data-gb-tab="homework">作業繳交</button>
+        </div>
+      </div>
+      <div class="overview-topbar-right">
+        <select id="gbSortSelect" class="gb-sort-select" aria-label="學生排序方式">
+          <option value="seat_asc">排序：班級座號（小 → 大）</option>
+          <option value="avg_desc">排序：平均分數（高 → 低）</option>
+          <option value="avg_asc">排序：平均分數（低 → 高）</option>
+        </select>
+        <button type="button" id="gbOpenStudentModalBtn" class="btn-ghost-sm">＋ 學生名單</button>
+        <button type="button" id="gbAddColumnBtn" class="btn-ghost-sm">＋ 新增成績欄</button>
+        <button type="button" id="closeGradebookBtn" class="btn-primary btn-sm">✕ 關閉</button>
+      </div>
+    </div>
+
+    <div class="overview-body gb-body">
+      <div class="gb-summary-bar">
+        <span id="gbStatsSummary" class="gb-stats-text"></span>
+        <span class="gb-hint-text">提示：點擊學生姓名可編輯或刪除｜點擊項目表頭可更名或刪除｜成績低於 60 分自動標紅字，按 Enter 跳下一位</span>
+      </div>
+      <div id="gbTableContainer" class="gb-table-container"></div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：新增／Excel 批量貼上學生名單 ==================== -->
+  <div id="gbStudentModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>新增學生名單</h3>
+        <button type="button" class="modal-close" data-close="gbStudentModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="gb-mode-tabs">
+          <button type="button" class="sub-tab active" data-gb-stu-mode="manual">手動單筆輸入</button>
+          <button type="button" class="sub-tab" data-gb-stu-mode="excel">Excel 批量貼上</button>
+        </div>
+
+        <div id="gbStuManualPane" class="form-stack">
+          <div class="gb-manual-grid">
+            <div class="field">
+              <label for="gbManualClass">班級</label>
+              <input type="text" id="gbManualClass" placeholder="例如：803" />
+            </div>
+            <div class="field">
+              <label for="gbManualSeat">座號</label>
+              <input type="text" id="gbManualSeat" placeholder="例如：1" />
+            </div>
+            <div class="field">
+              <label for="gbManualName">姓名 *</label>
+              <input type="text" id="gbManualName" placeholder="例如：王小明" />
+            </div>
+          </div>
+          <div class="gb-inline-action-row">
+            <span class="hint">輸入完姓名可直接按 Enter 連續新增下一位。</span>
+            <button type="button" id="gbAddSingleStudentBtn" class="btn-primary">＋ 加入名單</button>
+          </div>
+        </div>
+
+        <div id="gbStuExcelPane" class="form-stack hidden">
+          <div class="field">
+            <label for="gbExcelDefaultClass">預設班級（選填：若貼上的 Excel 僅含「座號＋姓名」兩欄時自動填入）</label>
+            <input type="text" id="gbExcelDefaultClass" placeholder="例如：803（可留空）" />
+          </div>
+          <div class="field">
+            <label for="gbExcelTextarea">直接從 Excel 複製貼上（支援「班級 / 座號 / 姓名」三欄或「座號 / 姓名」兩欄）</label>
+            <textarea id="gbExcelTextarea" rows="8" placeholder="803	1	王小明&#10;803	2	陳小華&#10;803	3	林大為"></textarea>
+          </div>
+          <div class="gb-inline-action-row">
+            <span id="gbExcelPreviewHint" class="hint">系統會自動偵測 Tab / 逗號分隔，並略過表頭列。</span>
+            <button type="button" id="gbImportExcelBtn" class="btn-primary">批量匯入名單</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="gbStudentModal">完成關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：編輯／刪除單一學生 ==================== -->
+  <div id="gbEditStudentModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>編輯學生資料</h3>
+        <button type="button" class="modal-close" data-close="gbEditStudentModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="gbEditStudentId" />
+        <div class="field">
+          <label for="gbEditStuClass">班級</label>
+          <input type="text" id="gbEditStuClass" />
+        </div>
+        <div class="field">
+          <label for="gbEditStuSeat">座號</label>
+          <input type="text" id="gbEditStuSeat" />
+        </div>
+        <div class="field">
+          <label for="gbEditStuName">姓名 *</label>
+          <input type="text" id="gbEditStuName" />
+        </div>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="gbDeleteStudentBtn" class="btn-danger">刪除學生</button>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="gbEditStudentModal">取消</button>
+          <button type="button" id="gbSaveStudentBtn" class="btn-primary">儲存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：新增／編輯成績或作業項目欄 ==================== -->
+  <div id="gbColumnModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="gbColumnModalTitle">新增成績項目</h3>
+        <button type="button" class="modal-close" data-close="gbColumnModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="gbColType" />
+        <input type="hidden" id="gbColEditId" />
+        <div class="field">
+          <label for="gbColTitleInput">項目名稱 *</label>
+          <input type="text" id="gbColTitleInput" placeholder="例如：U5 單字小考、L5 習作" />
+        </div>
+        <div class="field">
+          <label for="gbColDateInput">日期（選填）</label>
+          <input type="date" id="gbColDateInput" />
+        </div>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="gbDeleteColumnBtn" class="btn-danger hidden">刪除此欄</button>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="gbColumnModal">取消</button>
+          <button type="button" id="gbSaveColumnBtn" class="btn-primary">確定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：新增與管理作業繳交狀態 ==================== -->
+  <div id="gbStatusModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>新增作業繳交狀態</h3>
+        <button type="button" class="modal-close" data-close="gbStatusModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field">
+          <label for="gbNewStatusInput">新狀態名稱 *</label>
+          <div class="gb-status-add-row">
+            <input type="text" id="gbNewStatusInput" placeholder="例如：補交、請假免交、缺頁" />
+            <button type="button" id="gbSaveNewStatusBtn" class="btn-primary">新增</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>目前所有繳交狀態（各班共用）</label>
+          <div id="gbStatusList" class="gb-status-chip-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="gbStatusModal">關閉</button>
+      </div>
+    </div>
+  </div>
+  
   <div id="toastContainer" class="toast-container"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=37"></script>
+  <script src="script.js?v=39"></script>
 </body>
 </html>

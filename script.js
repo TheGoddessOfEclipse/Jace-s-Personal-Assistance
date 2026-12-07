@@ -47,6 +47,11 @@
   let isNoteFsOpen = false;
   let noteFsActiveId = '';
   let noteFsFontSize = 16;
+  const DEFAULT_SUBMISSION_STATUSES = ['已繳交', '未繳交', '須訂正', '已訂正'];
+  let isGradebookOpen = false;
+  let currentGbTab = 'grades'; // 'grades' | 'homework'
+  let pendingStatusCellTarget = null;
+  let colorModalTargetType = 'source'; // 'source' | 'teaching'
 
   let isGeneratingAiBriefing = false;
   let hasAutoRefreshedOnLoad = false;
@@ -93,6 +98,7 @@
       periodWeekdays: Array(periods).fill(0),
       pinnedSlot: null,
       cellColors: {},
+      gradebook: createDefaultGradebook(),
       items: []
     };
   }
@@ -111,7 +117,9 @@
       },
       teaching: {
         activeClassId: firstClass.id,
-        classes: [firstClass]
+        classes: [firstClass],
+        gradebookStatuses: [...DEFAULT_SUBMISSION_STATUSES],
+        briefingColor: '#5B6E5C'
       },
       sources: [
         { id: 'src_eng', name: '英文教學', color: '#5B6E5C' },
@@ -288,6 +296,7 @@
     const newEvt = {
       id: uid('evt'),
       name: evt.name,
+      sourceId: evt.sourceId || (state.sources[0] ? state.sources[0].id : ''),
       date: today,
       remindDate: today,
       time: evt.time || '',
@@ -325,6 +334,7 @@
           periodWeekdays: normalizePeriodWeekdays(c.periodWeekdays, periods),
           pinnedSlot: c.pinnedSlot || null,
           cellColors: (c.cellColors && typeof c.cellColors === 'object') ? { ...c.cellColors } : {},
+          gradebook: normalizeGradebook(c.gradebook),
           items: toArray(c.items).map(item => ({
             id: item.id || uid('plan'),
             name: item.name || '',
@@ -363,6 +373,12 @@
       teaching = base.teaching;
     }
 
+    const rawGbStatuses = parsed.teaching
+      ? toArray(parsed.teaching.gradebookStatuses).filter(s => typeof s === 'string' && s.trim())
+      : [];
+    teaching.gradebookStatuses = rawGbStatuses.length ? rawGbStatuses : [...DEFAULT_SUBMISSION_STATUSES];
+    teaching.briefingColor = (parsed.teaching && parsed.teaching.briefingColor) || '#5B6E5C';
+
     const rawModel = (parsed.secretary && parsed.secretary.model) || 'gemini-2.5-flash';
     const normalizedModel = rawModel === 'gemini-2.5-flash-lite' ? 'gemini-3.5-flash-lite' : rawModel;
 
@@ -394,6 +410,7 @@
     const events = toArray(parsed.events).map(e => ({
       id: e.id || uid('evt'),
       name: e.name || '',
+      sourceId: e.sourceId || sources[0].id,
       date: e.date || getTodayStr(),
       remindDate: e.remindDate || e.date || getTodayStr(),
       time: e.time || '',
@@ -1436,13 +1453,14 @@
     state.events
       .filter(e => e.archived || e.date < today)
       .forEach(evt => {
+        const src = getSourceById(evt.sourceId);
         records.push({
           platform: 'event',
           sortDate: evt.archivedAt || evt.date || '0000-00-00',
           dateLabel: evt.archived
             ? `活動日：${evt.date}｜已處理歸檔${evt.archivedAt ? `（${evt.archivedAt}）` : ''}`
             : `活動日：${evt.date}｜已結束`,
-          searchText: `${evt.name} ${evt.location || ''} ${evt.time || ''} ${evt.note || ''}`.toLowerCase(),
+          searchText: `${src.name} ${evt.name} ${evt.location || ''} ${evt.time || ''} ${evt.note || ''}`.toLowerCase(),
           evt
         });
       });
@@ -1470,11 +1488,13 @@
 
       if (rec.platform === 'teaching') {
         const { cls, item, locText } = rec;
+        const teachingColor = getTeachingBriefingColor();
+        const teachingInk = getContrastColor(teachingColor);
+        li.style.borderLeft = `4px solid ${teachingColor}`;
         li.innerHTML = `
           <div class="unified-body">
             <div class="unified-main-line">
-              <span class="origin-tag origin-teaching">來自 教學進度平台</span>
-              <span class="origin-slash">/</span>
+              <span class="source-badge" style="background:${teachingColor};color:${teachingInk}">教學進度</span>
               <span class="unified-sub-pill">${escapeHtml(locText)}</span>
               <span class="unified-content-title">
                 <span class="color-dot" style="background:${item.color}"></span>
@@ -1511,9 +1531,8 @@
         li.innerHTML = `
           <div class="unified-body">
             <div class="unified-main-line">
-              <span class="origin-tag origin-todo">來自 待辦事項平台</span>
-              <span class="origin-slash">/</span>
               <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+              <span class="origin-tag origin-todo">待辦</span>
               <span class="unified-content-title">${escapeHtml(todo.title)}</span>
               <span class="date-tag">${escapeHtml(rec.dateLabel)}</span>
             </div>
@@ -1538,6 +1557,7 @@
         });
       } else if (rec.platform === 'event') {
         const { evt } = rec;
+        const src = getSourceById(evt.sourceId);
         const canRestore = evt.archived && evt.date >= today;
         const metaParts = [
           evt.time ? `時間：${evt.time}` : '',
@@ -1545,11 +1565,12 @@
           evt.note ? `備註：${evt.note}` : ''
         ].filter(Boolean);
 
+        li.style.borderLeft = `4px solid ${src.color}`;
         li.innerHTML = `
           <div class="unified-body">
             <div class="unified-main-line">
-              <span class="origin-tag origin-event">來自 活動提醒平台</span>
-              <span class="origin-slash">/</span>
+              <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+              <span class="origin-tag origin-event">活動</span>
               <span class="unified-content-title">${escapeHtml(evt.name)}</span>
               <span class="date-tag">${escapeHtml(rec.dateLabel)}</span>
             </div>
@@ -1641,13 +1662,16 @@
         ? (allDone ? `已完成 ${totalItems} 項` : `進度 ${doneItems}/${totalItems}`)
         : `共 ${totalItems} 項`;
 
+      const teachingColor = getTeachingBriefingColor();
+      const teachingInk = getContrastColor(teachingColor);
+
       const li = document.createElement('li');
       li.className = `unified-row unified-teaching-group${isNext ? ' is-next-preview' : ''}${allDone ? ' is-all-done' : ''}`;
+      li.style.borderLeft = `4px solid ${teachingColor}`;
       li.innerHTML = `
         <div class="utg-header">
           <div class="utg-header-left">
-            <span class="origin-tag origin-teaching">來自 教學進度平台</span>
-            <span class="origin-slash">/</span>
+            <span class="source-badge" style="background:${teachingColor};color:${teachingInk}">教學進度</span>
             <span class="utg-title">${isNext ? '下堂課教學進度' : '今日教學進度'}</span>
           </div>
           <span class="utg-count-badge">${countLabel}</span>
@@ -1733,15 +1757,17 @@
         evt.note ? `備註：${evt.note}` : ''
       ].filter(Boolean);
 
+      const src = getSourceById(evt.sourceId);
       const li = document.createElement('li');
       li.className = 'unified-row';
+      li.style.borderLeft = `4px solid ${src.color}`;
       li.innerHTML = `
         <label class="unified-check-label">
           <input type="checkbox" class="briefing-checkbox" />
           <div class="unified-body">
             <div class="unified-main-line">
-              <span class="origin-tag origin-event">來自 活動提醒平台</span>
-              <span class="origin-slash">/</span>
+              <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+              <span class="origin-tag origin-event">活動</span>
               <span class="unified-content-title">${escapeHtml(evt.name)}</span>
               <span class="unified-sub-pill${isUrgent ? ' urgent' : ''}">${dayText}</span>
             </div>
@@ -1794,9 +1820,8 @@
           <input type="checkbox" class="briefing-checkbox" />
           <div class="unified-body">
             <div class="unified-main-line">
-              <span class="origin-tag origin-todo">來自 待辦事項平台</span>
-              <span class="origin-slash">/</span>
               <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+              <span class="origin-tag origin-todo">待辦</span>
               <span class="unified-content-title">${escapeHtml(todo.title)}</span>
               <span class="date-tag">（${escapeHtml(todo.date)}）</span>
             </div>
@@ -2185,10 +2210,11 @@
       if (id) duplicatePlanItems([id]);
     });
 
-    // 教學進度平台統一按鈕（班級設定、課表設定、新增進度）
+    // 教學進度平台統一按鈕（班級設定、課表設定、首頁標籤色、新增進度）
     on('currentClassNameBadge', 'click', () => openModal('classSettingsModal'));
     on('openClassSettingsBtn', 'click', () => openModal('classSettingsModal'));
     on('openScheduleConfigBtn', 'click', () => openModal('scheduleConfigModal'));
+    on('openTeachingColorBtn', 'click', openTeachingColorModal);
     on('openAddPlanBtn', 'click', () => {
       openModal('addPlanModal');
       setTimeout(() => {
@@ -2941,6 +2967,8 @@
       });
     }
 
+    const teachingDotEl = document.getElementById('teachingColorDot');
+    if (teachingDotEl) teachingDotEl.style.backgroundColor = getTeachingBriefingColor();
     const currentBadgeEl = document.getElementById('currentClassNameBadge');
     if (currentBadgeEl) currentBadgeEl.textContent = cls.name;
     const settingsCurrentEl = document.getElementById('classSettingsCurrentName');
@@ -3093,6 +3121,7 @@
     }
 
     if (isOverviewOpen) renderScheduleOverview();
+    if (isGradebookOpen) renderGradebook();
   }
 
   // ==================== 全螢幕課表總覽模式 ====================
@@ -3108,7 +3137,7 @@
     isOverviewOpen = false;
     const overlay = document.getElementById('scheduleOverviewOverlay');
     if (overlay) overlay.classList.add('hidden');
-    if (!isNoteFsOpen) {
+    if (!isNoteFsOpen && !isGradebookOpen) {
       document.body.classList.remove('is-overview-open');
     }
     if (document.fullscreenElement) {
@@ -3438,6 +3467,7 @@
       renderSourceOptions();
       renderSourceManager();
       renderTodos();
+      renderEvents();
       renderNotes();
       renderBriefing();
       showToast(`已新增來源「${name}」`);
@@ -3511,21 +3541,69 @@
   }
 
   const SOURCE_COLOR_PRESETS = [
-    '#5B6E5C', '#C27A63', '#6E7F91', '#9C8265',
-    '#B57B84', '#B9985A', '#7B7493', '#4F7772',
-    '#7D8B64', '#A66353', '#667580', '#6E665E'
+    '#5B6E5C', '#C27A63', '#6E7F91', '#9C8265', '#B57B84', '#B9985A',
+    '#7B7493', '#4F7772', '#7D8B64', '#A66353', '#526D82', '#6E665E',
+    '#C76D7E', '#D18B47', '#8E6B8A', '#4B8673', '#5C7AEA', '#8C6239'
   ];
+
+  function getTeachingBriefingColor() {
+    return (state.teaching && state.teaching.briefingColor) || '#5B6E5C';
+  }
+
+  function applyTeachingBriefingColor(newColor) {
+    if (!newColor) return;
+    state.teaching.briefingColor = newColor;
+    saveState();
+    renderTeaching();
+    renderBriefing();
+    showToast('已更新教學進度在首頁的統一標籤顏色');
+  }
+
+  function openTeachingColorModal() {
+    colorModalTargetType = 'teaching';
+    const currentColor = getTeachingBriefingColor();
+    const titleEl = document.getElementById('sourceColorModalTitle');
+    const hintEl = document.getElementById('sourceColorModalHint');
+    const targetEl = document.getElementById('sourceColorTargetId');
+    const swatchesEl = document.getElementById('sourceColorSwatches');
+    const customInput = document.getElementById('sourceCustomColorInput');
+    if (!swatchesEl) return;
+
+    if (titleEl) titleEl.textContent = '教學進度｜首頁統一標籤色';
+    if (hintEl) hintEl.textContent = '點選色票將統一套用至首頁 Today\'s Briefing 的教學進度提醒標籤：';
+    if (targetEl) targetEl.value = '';
+    if (customInput) customInput.value = currentColor;
+
+    swatchesEl.innerHTML = '';
+    SOURCE_COLOR_PRESETS.forEach(colorHex => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `source-color-btn${currentColor.toLowerCase() === colorHex.toLowerCase() ? ' is-active' : ''}`;
+      btn.style.backgroundColor = colorHex;
+      btn.title = colorHex;
+      btn.addEventListener('click', () => {
+        applyTeachingBriefingColor(colorHex);
+        closeModal('sourceColorModal');
+      });
+      swatchesEl.appendChild(btn);
+    });
+
+    openModal('sourceColorModal');
+  }
 
   function openSourceColorModal(sourceId) {
     const src = state.sources.find(s => s.id === sourceId);
     if (!src) return;
+    colorModalTargetType = 'source';
     const titleEl = document.getElementById('sourceColorModalTitle');
+    const hintEl = document.getElementById('sourceColorModalHint');
     const targetEl = document.getElementById('sourceColorTargetId');
     const swatchesEl = document.getElementById('sourceColorSwatches');
     const customInput = document.getElementById('sourceCustomColorInput');
     if (!swatchesEl || !targetEl) return;
 
     if (titleEl) titleEl.textContent = `調整「${src.name}」代表色`;
+    if (hintEl) hintEl.textContent = '點選色票將立即同步套用至「待辦事項」、「活動提醒」與「線上筆記本」：';
     targetEl.value = src.id;
     if (customInput) customInput.value = src.color || '#5B6E5C';
 
@@ -3554,6 +3632,7 @@
     renderSourceOptions();
     renderSourceManager();
     renderTodos();
+    renderEvents();
     renderNotes();
     renderBriefing();
     updateNoteModalRibbon();
@@ -3721,6 +3800,7 @@
       renderSourceOptions();
       renderSourceManager();
       renderTodos();
+      renderEvents();
       renderNotes();
       renderBriefing();
       if (inputId === 'noteSource') updateNoteModalRibbon();
@@ -3751,6 +3831,10 @@
     });
 
     on('sourceCustomColorInput', 'change', (e) => {
+      if (colorModalTargetType === 'teaching') {
+        applyTeachingBriefingColor(e.target.value);
+        return;
+      }
       const targetId = document.getElementById('sourceColorTargetId').value;
       if (targetId) applySourceColorChange(targetId, e.target.value);
     });
@@ -3766,7 +3850,7 @@
   function renderSourceOptions() {
     renderAllSourcePickers();
 
-    ['todoFilterSource', 'noteFilterSource'].forEach(selId => {
+    ['todoFilterSource', 'eventFilterSource', 'noteFilterSource'].forEach(selId => {
       const filterSel = document.getElementById(selId);
       if (!filterSel) return;
       const prevFilter = filterSel.value;
@@ -3829,6 +3913,7 @@
         saveState();
         renderSourceOptions();
         renderTodos();
+        renderEvents();
         renderNotes();
         renderBriefing();
       });
@@ -3841,6 +3926,7 @@
         renderSourceOptions();
         renderSourceManager();
         renderTodos();
+        renderEvents();
         renderNotes();
         renderBriefing();
         updateNoteModalRibbon();
@@ -4102,8 +4188,7 @@
     document.getElementById('editTodoNote').value = todo.note || '';
     openModal('todoEditModal');
   }
-
-  // ==================== 第三部分：活動提醒平台 ====================
+// ==================== 第三部分：活動提醒平台 ====================
   function initEvents() {
     const today = getTodayStr();
     const eventDateEl = document.getElementById('eventDate');
@@ -4126,6 +4211,7 @@
       state.events.push({
         id: uid('evt'),
         name,
+        sourceId: document.getElementById('eventSource').value || (state.sources[0] ? state.sources[0].id : ''),
         date: dateEl.value,
         remindDate: remindEl.value || dateEl.value,
         time: document.getElementById('eventTime').value.trim(),
@@ -4159,6 +4245,7 @@
     });
 
     on('eventSearchInput', 'input', renderEvents);
+    on('eventFilterSource', 'input', renderEvents);
 
     on('saveEventEditBtn', 'click', () => {
       const id = document.getElementById('editEventId').value;
@@ -4168,6 +4255,7 @@
       if (!name) return showToast('活動名稱不可為空');
 
       evt.name = name;
+      evt.sourceId = document.getElementById('editEventSource').value || evt.sourceId;
       evt.date = document.getElementById('editEventDate').value;
       evt.remindDate = document.getElementById('editEventRemindDate').value || evt.date;
       evt.time = document.getElementById('editEventTime').value.trim();
@@ -4227,6 +4315,8 @@
 
   function renderEvents() {
     const today = getTodayStr();
+    const filterSourceEl = document.getElementById('eventFilterSource');
+    const filterSource = filterSourceEl ? filterSourceEl.value : 'all';
     const keyword = document.getElementById('eventSearchInput').value.trim().toLowerCase();
 
     const upcomingAll = state.events
@@ -4246,11 +4336,14 @@
     document.getElementById('eventAlertBadge').classList.toggle('hidden', !hasActiveReminder);
 
     const matchSearch = (e) => {
+      if (filterSource !== 'all' && e.sourceId !== filterSource) return false;
       if (!keyword) return true;
+      const srcName = getSourceById(e.sourceId).name.toLowerCase();
       return (
         e.name.toLowerCase().includes(keyword) ||
         (e.location || '').toLowerCase().includes(keyword) ||
-        (e.note || '').toLowerCase().includes(keyword)
+        (e.note || '').toLowerCase().includes(keyword) ||
+        srcName.includes(keyword)
       );
     };
 
@@ -4265,6 +4358,7 @@
       }
 
       filtered.forEach(evt => {
+        const src = getSourceById(evt.sourceId);
         const daysLeft = diffDays(today, evt.date);
         const isSnoozed = !isPast && evt.snoozeUntil && today < evt.snoozeUntil;
         const isReminding = !isPast && !isSnoozed && today >= evt.remindDate;
@@ -4287,10 +4381,12 @@
 
         const card = document.createElement('article');
         card.className = `event-card${isReminding ? ' reminding' : ''}`;
+        card.style.borderLeftColor = src.color;
         card.innerHTML = `
           <div class="card-top">
             <div>
               <div class="card-meta">
+                <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
                 ${badgeHtml}
                 <span class="date-tag event-remind-meta">提醒日：${escapeHtml(evt.remindDate)}</span>
                 <span class="date-tag mobile-only-event-date">活動日：${escapeHtml(evt.date)}</span>
@@ -4482,9 +4578,11 @@
     }
 
     dayEvents.forEach(evt => {
+      const src = getSourceById(evt.sourceId);
       const isPast = evt.archived || evt.date < today;
       const item = document.createElement('div');
       item.className = `cal-detail-item${isPast ? ' is-past' : ''}`;
+      item.style.borderLeftColor = src.color;
 
       const metaParts = [
         evt.time ? `時間：${evt.time}` : '時間：未填寫',
@@ -4493,7 +4591,10 @@
 
       item.innerHTML = `
         <div class="cal-detail-top">
-          <span class="cal-detail-title">${escapeHtml(evt.name)}</span>
+          <div class="cal-detail-title-wrap">
+            <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
+            <span class="cal-detail-title">${escapeHtml(evt.name)}</span>
+          </div>
           <button type="button" class="text-btn" data-cal-edit>編輯</button>
         </div>
         <div class="cal-detail-meta">${escapeHtml(metaParts.join('｜'))}</div>
@@ -4509,6 +4610,7 @@
   function openEventEditModal(evt) {
     document.getElementById('editEventId').value = evt.id;
     document.getElementById('editEventName').value = evt.name;
+    setSourcePickerValue('editEventSource', evt.sourceId);
     document.getElementById('editEventDate').value = evt.date;
     document.getElementById('editEventRemindDate').value = evt.remindDate;
     document.getElementById('editEventTime').value = evt.time || '';
@@ -4746,7 +4848,7 @@
     isNoteFsOpen = false;
     const overlay = document.getElementById('noteFullscreenOverlay');
     if (overlay) overlay.classList.add('hidden');
-    if (!isOverviewOpen) {
+    if (!isOverviewOpen && !isGradebookOpen) {
       document.body.classList.remove('is-overview-open');
     }
     if (document.fullscreenElement) {
@@ -5022,6 +5124,982 @@
     if (isNoteFsOpen) renderNoteFullscreen();
   }
 
+  // ==================== 成績管理系統（教學進度平台附屬） ====================
+  function createDefaultGradebook() {
+    return {
+      sortBy: 'seat_asc',
+      students: [],
+      gradeColumns: [],
+      hwColumns: [],
+      scores: {},
+      submissions: {}
+    };
+  }
+
+  function normalizeGradebook(raw) {
+    const base = createDefaultGradebook();
+    if (!raw || typeof raw !== 'object') return base;
+
+    const students = toArray(raw.students).map(s => ({
+      id: s.id || uid('stu'),
+      className: s.className !== undefined && s.className !== null ? String(s.className).trim() : '',
+      seatNo: s.seatNo !== undefined && s.seatNo !== null ? String(s.seatNo).trim() : '',
+      name: s.name !== undefined && s.name !== null ? String(s.name).trim() : ''
+    })).filter(s => s.name || s.seatNo);
+
+    const gradeColumns = toArray(raw.gradeColumns).map(c => ({
+      id: c.id || uid('gcol'),
+      title: (c.title || '').trim() || '未命名成績',
+      date: c.date || ''
+    }));
+
+    const hwColumns = toArray(raw.hwColumns).map(c => ({
+      id: c.id || uid('hcol'),
+      title: (c.title || '').trim() || '未命名作業',
+      date: c.date || ''
+    }));
+
+    const scores = {};
+    if (raw.scores && typeof raw.scores === 'object') {
+      Object.entries(raw.scores).forEach(([stuId, colMap]) => {
+        if (!colMap || typeof colMap !== 'object') return;
+        const cleanMap = {};
+        Object.entries(colMap).forEach(([colId, val]) => {
+          if (val !== '' && val !== null && val !== undefined && Number.isFinite(Number(val))) {
+            cleanMap[colId] = Number(val);
+          }
+        });
+        if (Object.keys(cleanMap).length > 0) scores[stuId] = cleanMap;
+      });
+    }
+
+    const submissions = {};
+    if (raw.submissions && typeof raw.submissions === 'object') {
+      Object.entries(raw.submissions).forEach(([stuId, colMap]) => {
+        if (!colMap || typeof colMap !== 'object') return;
+        const cleanMap = {};
+        Object.entries(colMap).forEach(([colId, rec]) => {
+          if (!rec || typeof rec !== 'object') return;
+          const status = (rec.status || '').trim();
+          const reason = (rec.reason || '').trim();
+          if (status || reason) {
+            cleanMap[colId] = { status, reason };
+          }
+        });
+        if (Object.keys(cleanMap).length > 0) submissions[stuId] = cleanMap;
+      });
+    }
+
+    const validSorts = ['seat_asc', 'avg_desc', 'avg_asc'];
+    const sortBy = validSorts.includes(raw.sortBy) ? raw.sortBy : 'seat_asc';
+
+    return { sortBy, students, gradeColumns, hwColumns, scores, submissions };
+  }
+
+  function getSubmissionStatuses() {
+    if (!Array.isArray(state.teaching.gradebookStatuses) || state.teaching.gradebookStatuses.length === 0) {
+      state.teaching.gradebookStatuses = [...DEFAULT_SUBMISSION_STATUSES];
+    }
+    return state.teaching.gradebookStatuses;
+  }
+
+  function ensureClassGradebook(cls) {
+    if (!cls.gradebook || typeof cls.gradebook !== 'object') {
+      cls.gradebook = createDefaultGradebook();
+    }
+    if (!Array.isArray(cls.gradebook.students)) cls.gradebook.students = [];
+    if (!Array.isArray(cls.gradebook.gradeColumns)) cls.gradebook.gradeColumns = [];
+    if (!Array.isArray(cls.gradebook.hwColumns)) cls.gradebook.hwColumns = [];
+    if (!cls.gradebook.scores || typeof cls.gradebook.scores !== 'object') cls.gradebook.scores = {};
+    if (!cls.gradebook.submissions || typeof cls.gradebook.submissions !== 'object') cls.gradebook.submissions = {};
+    if (!cls.gradebook.sortBy) cls.gradebook.sortBy = 'seat_asc';
+    return cls.gradebook;
+  }
+
+  function parseNumericScore(rawVal) {
+    if (rawVal === '' || rawVal === null || rawVal === undefined) return null;
+    const num = Number(rawVal);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  function computeStudentAverage(gb, studentId) {
+    const stuScores = gb.scores[studentId] || {};
+    let sum = 0;
+    let count = 0;
+    gb.gradeColumns.forEach(col => {
+      const val = parseNumericScore(stuScores[col.id]);
+      if (val !== null) {
+        sum += val;
+        count += 1;
+      }
+    });
+    return count > 0 ? sum / count : null;
+  }
+
+  function compareByClassAndSeat(a, b) {
+    const clsCmp = (a.className || '').localeCompare(b.className || '', 'zh-Hant', { numeric: true });
+    if (clsCmp !== 0) return clsCmp;
+    const seatA = parseInt(a.seatNo, 10);
+    const seatB = parseInt(b.seatNo, 10);
+    if (!Number.isNaN(seatA) && !Number.isNaN(seatB) && seatA !== seatB) {
+      return seatA - seatB;
+    }
+    const seatCmp = (a.seatNo || '').localeCompare(b.seatNo || '', 'zh-Hant', { numeric: true });
+    if (seatCmp !== 0) return seatCmp;
+    return (a.name || '').localeCompare(b.name || '', 'zh-Hant');
+  }
+
+  function getSortedGradebookStudents(gb) {
+    const avgMap = new Map();
+    gb.students.forEach(stu => avgMap.set(stu.id, computeStudentAverage(gb, stu.id)));
+
+    return gb.students.slice().sort((a, b) => {
+      if (gb.sortBy === 'avg_desc' || gb.sortBy === 'avg_asc') {
+        const avgA = avgMap.get(a.id);
+        const avgB = avgMap.get(b.id);
+        if (avgA === null && avgB === null) return compareByClassAndSeat(a, b);
+        if (avgA === null) return 1;
+        if (avgB === null) return -1;
+        if (avgA !== avgB) {
+          return gb.sortBy === 'avg_desc' ? avgB - avgA : avgA - avgB;
+        }
+      }
+      return compareByClassAndSeat(a, b);
+    });
+  }
+
+  function parseExcelStudentRows(rawText, defaultClass = '') {
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(Boolean);
+
+    const parsed = [];
+    lines.forEach((line, idx) => {
+      let parts = line.includes('\t')
+        ? line.split('\t').map(p => p.trim())
+        : line.split(/[,，\s]+/).map(p => p.trim()).filter(Boolean);
+
+      while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
+      if (parts.length === 0) return;
+
+      // 自動略過表頭列（如：班級 座號 姓名）
+      if (idx === 0) {
+        const joined = parts.join('');
+        const looksLikeHeader = /(姓名|名字|學生)/.test(joined) && !parts.some(p => /^\d+$/.test(p));
+        if (looksLikeHeader) return;
+      }
+
+      let className = '';
+      let seatNo = '';
+      let name = '';
+
+      if (parts.length >= 3) {
+        className = parts[0];
+        seatNo = parts[1].replace(/號$/, '');
+        name = parts.slice(2).join(' ');
+      } else if (parts.length === 2) {
+        if (/^\d+號?$/.test(parts[0])) {
+          className = defaultClass;
+          seatNo = parts[0].replace(/號$/, '');
+          name = parts[1];
+        } else {
+          className = parts[0];
+          name = parts[1];
+        }
+      } else {
+        className = defaultClass;
+        name = parts[0];
+      }
+
+      if (name) {
+        parsed.push({ className: className.trim(), seatNo: seatNo.trim(), name: name.trim() });
+      }
+    });
+    return parsed;
+  }
+
+  function getSubmissionStatusClass(status) {
+    if (!status) return '';
+    if (status === '已繳交' || status === '已訂正') return 'st-done';
+    if (status === '未繳交') return 'st-missing';
+    if (status === '須訂正') return 'st-fix';
+    return 'st-custom';
+  }
+
+  function openGradebook() {
+    isGradebookOpen = true;
+    const overlay = document.getElementById('gradebookOverlay');
+    if (overlay) overlay.classList.remove('hidden');
+    document.body.classList.add('is-overview-open');
+    renderGradebook();
+  }
+
+  function closeGradebook() {
+    isGradebookOpen = false;
+    const overlay = document.getElementById('gradebookOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    if (!isOverviewOpen && !isNoteFsOpen) {
+      document.body.classList.remove('is-overview-open');
+    }
+  }
+
+  function openGbColumnModal(type, col = null) {
+    const isEdit = !!col;
+    const isGrade = type === 'grades';
+    document.getElementById('gbColType').value = type;
+    document.getElementById('gbColEditId').value = isEdit ? col.id : '';
+    document.getElementById('gbColumnModalTitle').textContent = isEdit
+      ? (isGrade ? '編輯成績項目' : '編輯作業項目')
+      : (isGrade ? '新增平時成績項目' : '新增作業繳交項目');
+    document.getElementById('gbColTitleInput').value = isEdit ? col.title : '';
+    document.getElementById('gbColDateInput').value = isEdit ? (col.date || '') : getTodayStr();
+    document.getElementById('gbDeleteColumnBtn').classList.toggle('hidden', !isEdit);
+    openModal('gbColumnModal');
+    setTimeout(() => {
+      const el = document.getElementById('gbColTitleInput');
+      if (el) el.focus();
+    }, 60);
+  }
+
+  function openGbEditStudentModal(stu) {
+    document.getElementById('gbEditStudentId').value = stu.id;
+    document.getElementById('gbEditStuClass').value = stu.className || '';
+    document.getElementById('gbEditStuSeat').value = stu.seatNo || '';
+    document.getElementById('gbEditStuName').value = stu.name || '';
+    openModal('gbEditStudentModal');
+  }
+
+  function renderGbStatusModalList() {
+    const listEl = document.getElementById('gbStatusList');
+    if (!listEl) return;
+    const statuses = getSubmissionStatuses();
+    listEl.innerHTML = '';
+    statuses.forEach(st => {
+      const isDefault = DEFAULT_SUBMISSION_STATUSES.includes(st);
+      const chip = document.createElement('span');
+      chip.className = 'gb-status-chip';
+      chip.innerHTML = `
+        <span>${escapeHtml(st)}</span>
+        ${isDefault ? '' : `<button type="button" class="gb-status-del-btn" data-del-st="${escapeHtml(st)}" title="刪除此自訂狀態">&times;</button>`}
+      `;
+      const delBtn = chip.querySelector('[data-del-st]');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          if (!confirm(`確定刪除自訂狀態「${st}」嗎？`)) return;
+          state.teaching.gradebookStatuses = getSubmissionStatuses().filter(s => s !== st);
+          saveState();
+          renderGbStatusModalList();
+          renderGradebook();
+          showToast(`已刪除狀態「${st}」`);
+        });
+      }
+      listEl.appendChild(chip);
+    });
+  }
+
+  function openGbStatusModal(cellTarget = null) {
+    pendingStatusCellTarget = cellTarget;
+    const input = document.getElementById('gbNewStatusInput');
+    if (input) input.value = '';
+    renderGbStatusModalList();
+    openModal('gbStatusModal');
+    setTimeout(() => {
+      if (input) input.focus();
+    }, 60);
+  }
+
+  function updateGradeAveragesInPlace(gb) {
+    const table = document.querySelector('#gbTableContainer .gb-table');
+    if (!table) return;
+
+    const studentAvgs = [];
+    gb.students.forEach(stu => {
+      const avg = computeStudentAverage(gb, stu.id);
+      if (avg !== null) studentAvgs.push(avg);
+      const cell = table.querySelector(`[data-stu-avg-id="${stu.id}"]`);
+      if (cell) {
+        cell.textContent = avg !== null ? avg.toFixed(1) : '—';
+        cell.classList.toggle('is-fail', avg !== null && avg < 60);
+      }
+    });
+
+    gb.gradeColumns.forEach(col => {
+      let sum = 0;
+      let count = 0;
+      gb.students.forEach(stu => {
+        const val = parseNumericScore((gb.scores[stu.id] || {})[col.id]);
+        if (val !== null) {
+          sum += val;
+          count += 1;
+        }
+      });
+      const colAvg = count > 0 ? sum / count : null;
+      const footCell = table.querySelector(`[data-col-avg-id="${col.id}"]`);
+      if (footCell) {
+        footCell.textContent = colAvg !== null ? colAvg.toFixed(1) : '—';
+        footCell.classList.toggle('is-fail', colAvg !== null && colAvg < 60);
+      }
+    });
+
+    const overallEl = table.querySelector('[data-overall-avg]');
+    if (overallEl) {
+      const overall = studentAvgs.length > 0
+        ? studentAvgs.reduce((a, b) => a + b, 0) / studentAvgs.length
+        : null;
+      overallEl.textContent = overall !== null ? overall.toFixed(1) : '—';
+      overallEl.classList.toggle('is-fail', overall !== null && overall < 60);
+    }
+  }
+
+  function renderGradebook() {
+    const container = document.getElementById('gbTableContainer');
+    if (!container) return;
+
+    const cls = getActiveClass();
+    const gb = ensureClassGradebook(cls);
+    const statuses = getSubmissionStatuses();
+
+    const classSelect = document.getElementById('gbClassSelect');
+    if (classSelect) {
+      classSelect.innerHTML = state.teaching.classes
+        .map(c => `<option value="${c.id}"${c.id === cls.id ? ' selected' : ''}>${escapeHtml(c.name)}</option>`)
+        .join('');
+    }
+
+    document.querySelectorAll('[data-gb-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.gbTab === currentGbTab);
+    });
+
+    const sortSelect = document.getElementById('gbSortSelect');
+    if (sortSelect) sortSelect.value = gb.sortBy || 'seat_asc';
+
+    const addColBtn = document.getElementById('gbAddColumnBtn');
+    if (addColBtn) {
+      addColBtn.textContent = currentGbTab === 'grades' ? '＋ 新增成績欄' : '＋ 新增作業欄';
+    }
+
+    const statsEl = document.getElementById('gbStatsSummary');
+    if (statsEl) {
+      statsEl.textContent = `${cls.name}｜共 ${gb.students.length} 位學生・${gb.gradeColumns.length} 項平時成績・${gb.hwColumns.length} 項作業`;
+    }
+
+    container.innerHTML = '';
+
+    if (gb.students.length === 0) {
+      container.innerHTML = `
+        <div class="gb-empty-box">
+          <div>「${escapeHtml(cls.name)}」尚未建立學生名單。</div>
+          <button type="button" id="gbEmptyAddStuBtn" class="btn-primary">＋ 手動輸入或從 Excel 批量貼上名單</button>
+        </div>
+      `;
+      const btn = document.getElementById('gbEmptyAddStuBtn');
+      if (btn) btn.addEventListener('click', () => openModal('gbStudentModal'));
+      return;
+    }
+
+    const sortedStudents = getSortedGradebookStudents(gb);
+
+    // ---------- 分頁 1：平時成績 ----------
+    if (currentGbTab === 'grades') {
+      const table = document.createElement('table');
+      table.className = 'gb-table';
+
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      headTr.innerHTML = `
+        <th class="gb-col-class">班級</th>
+        <th class="gb-col-seat">座號</th>
+        <th class="gb-col-name">姓名</th>
+      `;
+
+      gb.gradeColumns.forEach(col => {
+        const th = document.createElement('th');
+        th.innerHTML = `
+          <button type="button" class="gb-col-header-btn" title="點擊編輯或刪除此成績項目">
+            <span>${escapeHtml(col.title)}</span>
+            ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+          </button>
+        `;
+        th.querySelector('button').addEventListener('click', () => openGbColumnModal('grades', col));
+        headTr.appendChild(th);
+      });
+
+      const thAvg = document.createElement('th');
+      thAvg.className = 'gb-col-avg-col';
+      thAvg.textContent = '目前平均';
+      headTr.appendChild(thAvg);
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      sortedStudents.forEach((stu, rowIdx) => {
+        const tr = document.createElement('tr');
+        const tdClass = document.createElement('td');
+        tdClass.className = 'gb-col-class';
+        tdClass.textContent = stu.className || '—';
+
+        const tdSeat = document.createElement('td');
+        tdSeat.className = 'gb-col-seat';
+        tdSeat.textContent = stu.seatNo || '—';
+
+        const tdName = document.createElement('td');
+        tdName.className = 'gb-col-name';
+        const nameBtn = document.createElement('button');
+        nameBtn.type = 'button';
+        nameBtn.className = 'gb-stu-name-btn';
+        nameBtn.textContent = stu.name;
+        nameBtn.title = '點擊編輯或刪除此學生';
+        nameBtn.addEventListener('click', () => openGbEditStudentModal(stu));
+        tdName.appendChild(nameBtn);
+
+        tr.appendChild(tdClass);
+        tr.appendChild(tdSeat);
+        tr.appendChild(tdName);
+
+        const stuScores = gb.scores[stu.id] || {};
+        gb.gradeColumns.forEach((col, colIdx) => {
+          const td = document.createElement('td');
+          td.className = 'gb-score-cell';
+          const scoreVal = parseNumericScore(stuScores[col.id]);
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.inputMode = 'decimal';
+          input.step = 'any';
+          input.min = '0';
+          input.max = '100';
+          input.className = `gb-score-input${scoreVal !== null && scoreVal < 60 ? ' is-fail' : ''}`;
+          input.value = scoreVal !== null ? String(scoreVal) : '';
+          input.placeholder = '—';
+          input.dataset.rowIdx = rowIdx;
+          input.dataset.colIdx = colIdx;
+
+          input.addEventListener('input', () => {
+            const parsed = parseNumericScore(input.value);
+            if (!gb.scores[stu.id]) gb.scores[stu.id] = {};
+            if (parsed === null) {
+              delete gb.scores[stu.id][col.id];
+            } else {
+              gb.scores[stu.id][col.id] = parsed;
+            }
+            input.classList.toggle('is-fail', parsed !== null && parsed < 60);
+            updateGradeAveragesInPlace(gb);
+            saveState();
+          });
+
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const nextInput = tbody.querySelector(`input[data-row-idx="${rowIdx + 1}"][data-col-idx="${colIdx}"]`);
+              if (nextInput) {
+                nextInput.focus();
+                nextInput.select();
+              }
+            }
+          });
+
+          td.appendChild(input);
+          tr.appendChild(td);
+        });
+
+        const avg = computeStudentAverage(gb, stu.id);
+        const tdAvg = document.createElement('td');
+        tdAvg.className = `gb-col-avg-col gb-avg-value${avg !== null && avg < 60 ? ' is-fail' : ''}`;
+        tdAvg.dataset.stuAvgId = stu.id;
+        tdAvg.textContent = avg !== null ? avg.toFixed(1) : '—';
+        tr.appendChild(tdAvg);
+
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+
+      // 最底列：目前平均分數（全班各科平均 ＋ 全班總平均）
+      const tfoot = document.createElement('tfoot');
+      const footTr = document.createElement('tr');
+      const tdFootLabel = document.createElement('td');
+      tdFootLabel.colSpan = 3;
+      tdFootLabel.className = 'gb-foot-label';
+      tdFootLabel.textContent = '目前平均分數';
+      footTr.appendChild(tdFootLabel);
+
+      gb.gradeColumns.forEach(col => {
+        const td = document.createElement('td');
+        td.className = 'gb-avg-value';
+        td.dataset.colAvgId = col.id;
+        td.textContent = '—';
+        footTr.appendChild(td);
+      });
+
+      const tdOverall = document.createElement('td');
+      tdOverall.className = 'gb-col-avg-col gb-avg-value';
+      tdOverall.dataset.overallAvg = '1';
+      tdOverall.textContent = '—';
+      footTr.appendChild(tdOverall);
+
+      tfoot.appendChild(footTr);
+      table.appendChild(tfoot);
+      container.appendChild(table);
+      updateGradeAveragesInPlace(gb);
+      return;
+    }
+
+    // ---------- 分頁 2：作業繳交紀錄 ----------
+    const table = document.createElement('table');
+    table.className = 'gb-table';
+
+    const thead = document.createElement('thead');
+    const headTr = document.createElement('tr');
+    headTr.innerHTML = `
+      <th class="gb-col-class">班級</th>
+      <th class="gb-col-seat">座號</th>
+      <th class="gb-col-name">姓名</th>
+    `;
+
+    gb.hwColumns.forEach(col => {
+      const th = document.createElement('th');
+      th.innerHTML = `
+        <button type="button" class="gb-col-header-btn" title="點擊編輯或刪除此作業項目">
+          <span>${escapeHtml(col.title)}</span>
+          ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+        </button>
+      `;
+      th.querySelector('button').addEventListener('click', () => openGbColumnModal('homework', col));
+      headTr.appendChild(th);
+    });
+
+    const thStat = document.createElement('th');
+    thStat.className = 'gb-hw-stat-cell';
+    thStat.textContent = '繳交統計';
+    headTr.appendChild(thStat);
+    thead.appendChild(headTr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    sortedStudents.forEach(stu => {
+      const tr = document.createElement('tr');
+      const tdClass = document.createElement('td');
+      tdClass.className = 'gb-col-class';
+      tdClass.textContent = stu.className || '—';
+
+      const tdSeat = document.createElement('td');
+      tdSeat.className = 'gb-col-seat';
+      tdSeat.textContent = stu.seatNo || '—';
+
+      const tdName = document.createElement('td');
+      tdName.className = 'gb-col-name';
+      const nameBtn = document.createElement('button');
+      nameBtn.type = 'button';
+      nameBtn.className = 'gb-stu-name-btn';
+      nameBtn.textContent = stu.name;
+      nameBtn.title = '點擊編輯或刪除此學生';
+      nameBtn.addEventListener('click', () => openGbEditStudentModal(stu));
+      tdName.appendChild(nameBtn);
+
+      tr.appendChild(tdClass);
+      tr.appendChild(tdSeat);
+      tr.appendChild(tdName);
+
+      const stuSubs = gb.submissions[stu.id] || {};
+      let doneCount = 0;
+      let missingCount = 0;
+
+      gb.hwColumns.forEach(col => {
+        const rec = stuSubs[col.id] || { status: '', reason: '' };
+        const curStatus = rec.status || '';
+        const curReason = rec.reason || '';
+        if (curStatus === '已繳交' || curStatus === '已訂正') doneCount += 1;
+        if (curStatus === '未繳交') missingCount += 1;
+
+        const td = document.createElement('td');
+        td.className = 'gb-hw-cell';
+
+        const inner = document.createElement('div');
+        inner.className = 'gb-hw-cell-inner';
+
+        const sel = document.createElement('select');
+        sel.className = `gb-hw-select ${getSubmissionStatusClass(curStatus)}`;
+
+        const optionsHtml = ['<option value="">— 未登記</option>']
+          .concat(statuses.map(st => `<option value="${escapeHtml(st)}"${st === curStatus ? ' selected' : ''}>${escapeHtml(st)}</option>`));
+        if (curStatus && !statuses.includes(curStatus)) {
+          optionsHtml.push(`<option value="${escapeHtml(curStatus)}" selected>${escapeHtml(curStatus)}</option>`);
+        }
+        optionsHtml.push('<option value="__ADD_NEW__">＋ 新增繳交狀態...</option>');
+        sel.innerHTML = optionsHtml.join('');
+        sel.value = curStatus;
+
+        const reasonInput = document.createElement('input');
+        reasonInput.type = 'text';
+        reasonInput.className = `gb-reason-input${curReason ? '' : ' is-missing'}${curStatus === '未繳交' ? '' : ' hidden'}`;
+        reasonInput.value = curReason;
+        reasonInput.placeholder = '請填寫未繳原因...';
+
+        sel.addEventListener('change', () => {
+          const picked = sel.value;
+          if (picked === '__ADD_NEW__') {
+            sel.value = curStatus;
+            openGbStatusModal({ studentId: stu.id, colId: col.id });
+            return;
+          }
+
+          if (!gb.submissions[stu.id]) gb.submissions[stu.id] = {};
+          if (!picked) {
+            delete gb.submissions[stu.id][col.id];
+          } else {
+            const prevReason = (gb.submissions[stu.id][col.id] && gb.submissions[stu.id][col.id].reason) || '';
+            gb.submissions[stu.id][col.id] = {
+              status: picked,
+              reason: picked === '未繳交' ? prevReason : ''
+            };
+          }
+          saveState();
+          renderGradebook();
+
+          if (picked === '未繳交') {
+            setTimeout(() => {
+              const targetInput = document.querySelector(`[data-reason-stu="${stu.id}"][data-reason-col="${col.id}"]`);
+              if (targetInput) targetInput.focus();
+            }, 30);
+          }
+        });
+
+        reasonInput.dataset.reasonStu = stu.id;
+        reasonInput.dataset.reasonCol = col.id;
+        reasonInput.addEventListener('input', () => {
+          if (!gb.submissions[stu.id]) gb.submissions[stu.id] = {};
+          gb.submissions[stu.id][col.id] = {
+            status: '未繳交',
+            reason: reasonInput.value.trim()
+          };
+          reasonInput.classList.toggle('is-missing', !reasonInput.value.trim());
+          saveState();
+        });
+
+        inner.appendChild(sel);
+        inner.appendChild(reasonInput);
+        td.appendChild(inner);
+        tr.appendChild(td);
+      });
+
+      const tdStat = document.createElement('td');
+      tdStat.className = 'gb-hw-stat-cell';
+      if (gb.hwColumns.length === 0) {
+        tdStat.textContent = '—';
+      } else {
+        tdStat.innerHTML = `已交 ${doneCount}/${gb.hwColumns.length}` +
+          (missingCount > 0 ? `<div class="gb-stat-alert">未交 ${missingCount}</div>` : '');
+      }
+      tr.appendChild(tdStat);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+
+    // 最底列：各作業已繳交人數統計
+    const tfoot = document.createElement('tfoot');
+    const footTr = document.createElement('tr');
+    const tdFootLabel = document.createElement('td');
+    tdFootLabel.colSpan = 3;
+    tdFootLabel.className = 'gb-foot-label';
+    tdFootLabel.textContent = '繳交人數統計';
+    footTr.appendChild(tdFootLabel);
+
+    gb.hwColumns.forEach(col => {
+      let colDone = 0;
+      let colMissing = 0;
+      gb.students.forEach(stu => {
+        const st = ((gb.submissions[stu.id] || {})[col.id] || {}).status || '';
+        if (st === '已繳交' || st === '已訂正') colDone += 1;
+        if (st === '未繳交') colMissing += 1;
+      });
+      const td = document.createElement('td');
+      td.innerHTML = `已交 ${colDone}/${gb.students.length}` +
+        (colMissing > 0 ? ` <span class="gb-stat-alert">(未交 ${colMissing})</span>` : '');
+      footTr.appendChild(td);
+    });
+
+    const tdTotalFoot = document.createElement('td');
+    tdTotalFoot.className = 'gb-hw-stat-cell';
+    tdTotalFoot.textContent = `共 ${gb.hwColumns.length} 項`;
+    footTr.appendChild(tdTotalFoot);
+
+    tfoot.appendChild(footTr);
+    table.appendChild(tfoot);
+    container.appendChild(table);
+  }
+
+  function initGradebook() {
+    on('openGradebookBtn', 'click', openGradebook);
+    on('closeGradebookBtn', 'click', closeGradebook);
+
+    on('gbClassSelect', 'change', (e) => {
+      state.teaching.activeClassId = e.target.value;
+      selectedPlanIds.clear();
+      movingPlanId = null;
+      saveState();
+      renderTeaching();
+      renderGradebook();
+    });
+
+    document.querySelectorAll('[data-gb-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentGbTab = btn.dataset.gbTab;
+        renderGradebook();
+      });
+    });
+
+    on('gbSortSelect', 'change', (e) => {
+      const gb = ensureClassGradebook(getActiveClass());
+      gb.sortBy = e.target.value;
+      saveState();
+      renderGradebook();
+    });
+
+    on('gbOpenStudentModalBtn', 'click', () => {
+      const cls = getActiveClass();
+      const defClassEl = document.getElementById('gbExcelDefaultClass');
+      if (defClassEl && !defClassEl.value) defClassEl.value = '';
+      const manualClassEl = document.getElementById('gbManualClass');
+      if (manualClassEl && !manualClassEl.value && cls) manualClassEl.placeholder = `例如：${cls.name}`;
+      openModal('gbStudentModal');
+    });
+
+    on('gbAddColumnBtn', 'click', () => openGbColumnModal(currentGbTab, null));
+
+    // 手動輸入／Excel 批量貼上模式切換
+    document.querySelectorAll('[data-gb-stu-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.gbStuMode;
+        document.querySelectorAll('[data-gb-stu-mode]').forEach(b => b.classList.toggle('active', b === btn));
+        document.getElementById('gbStuManualPane').classList.toggle('hidden', mode !== 'manual');
+        document.getElementById('gbStuExcelPane').classList.toggle('hidden', mode !== 'excel');
+      });
+    });
+
+    // 手動新增單筆學生
+    const addSingleStudent = () => {
+      const cls = getActiveClass();
+      const gb = ensureClassGradebook(cls);
+      const classEl = document.getElementById('gbManualClass');
+      const seatEl = document.getElementById('gbManualSeat');
+      const nameEl = document.getElementById('gbManualName');
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.focus();
+        return showToast('請輸入學生姓名');
+      }
+
+      gb.students.push({
+        id: uid('stu'),
+        className: classEl.value.trim(),
+        seatNo: seatEl.value.trim().replace(/號$/, ''),
+        name
+      });
+
+      const seatNum = parseInt(seatEl.value.trim(), 10);
+      seatEl.value = !Number.isNaN(seatNum) ? String(seatNum + 1) : '';
+      nameEl.value = '';
+      nameEl.focus();
+
+      saveState();
+      renderGradebook();
+      showToast(`已新增學生「${name}」`);
+    };
+
+    on('gbAddSingleStudentBtn', 'click', addSingleStudent);
+    on('gbManualName', 'keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSingleStudent();
+      }
+    });
+
+    // Excel 批量貼上即時筆數預覽與匯入
+    const updateExcelHint = () => {
+      const raw = document.getElementById('gbExcelTextarea').value;
+      const defCls = document.getElementById('gbExcelDefaultClass').value.trim();
+      const parsed = parseExcelStudentRows(raw, defCls);
+      const hintEl = document.getElementById('gbExcelPreviewHint');
+      if (hintEl) {
+        hintEl.textContent = parsed.length > 0
+          ? `已辨識出 ${parsed.length} 位學生（首筆：${parsed[0].className || '未填班級'} ${parsed[0].seatNo || '-'}號 ${parsed[0].name}）`
+          : '系統會自動偵測 Tab / 逗號分隔，並略過表頭列。';
+      }
+    };
+
+    on('gbExcelTextarea', 'input', updateExcelHint);
+    on('gbExcelDefaultClass', 'input', updateExcelHint);
+
+    on('gbImportExcelBtn', 'click', () => {
+      const rawEl = document.getElementById('gbExcelTextarea');
+      const defCls = document.getElementById('gbExcelDefaultClass').value.trim();
+      const parsed = parseExcelStudentRows(rawEl.value, defCls);
+      if (parsed.length === 0) {
+        return showToast('請先貼上有效的學生名單');
+      }
+
+      const gb = ensureClassGradebook(getActiveClass());
+      parsed.forEach(stu => {
+        gb.students.push({
+          id: uid('stu'),
+          className: stu.className,
+          seatNo: stu.seatNo,
+          name: stu.name
+        });
+      });
+
+      rawEl.value = '';
+      updateExcelHint();
+      saveState();
+      renderGradebook();
+      closeModal('gbStudentModal');
+      showToast(`已批量匯入 ${parsed.length} 位學生`);
+    });
+
+    // 編輯／刪除單一學生
+    on('gbSaveStudentBtn', 'click', () => {
+      const id = document.getElementById('gbEditStudentId').value;
+      const gb = ensureClassGradebook(getActiveClass());
+      const stu = gb.students.find(s => s.id === id);
+      if (!stu) return;
+      const name = document.getElementById('gbEditStuName').value.trim();
+      if (!name) return showToast('學生姓名不可為空');
+
+      stu.className = document.getElementById('gbEditStuClass').value.trim();
+      stu.seatNo = document.getElementById('gbEditStuSeat').value.trim().replace(/號$/, '');
+      stu.name = name;
+      saveState();
+      renderGradebook();
+      closeModal('gbEditStudentModal');
+      showToast(`已更新學生「${name}」資料`);
+    });
+
+    on('gbDeleteStudentBtn', 'click', () => {
+      const id = document.getElementById('gbEditStudentId').value;
+      const gb = ensureClassGradebook(getActiveClass());
+      const stu = gb.students.find(s => s.id === id);
+      if (!stu) return;
+      if (!confirm(`確定刪除學生「${stu.name}」及其所有成績與繳交紀錄嗎？`)) return;
+
+      gb.students = gb.students.filter(s => s.id !== id);
+      delete gb.scores[id];
+      delete gb.submissions[id];
+      saveState();
+      renderGradebook();
+      closeModal('gbEditStudentModal');
+      showToast(`已刪除學生「${stu.name}」`);
+    });
+
+    // 新增／編輯／刪除成績或作業項目欄
+    on('gbSaveColumnBtn', 'click', () => {
+      const type = document.getElementById('gbColType').value;
+      const editId = document.getElementById('gbColEditId').value;
+      const titleEl = document.getElementById('gbColTitleInput');
+      const title = titleEl.value.trim();
+      const date = document.getElementById('gbColDateInput').value || '';
+      if (!title) {
+        titleEl.focus();
+        return showToast('請輸入項目名稱');
+      }
+
+      const gb = ensureClassGradebook(getActiveClass());
+      const list = type === 'grades' ? gb.gradeColumns : gb.hwColumns;
+
+      if (editId) {
+        const col = list.find(c => c.id === editId);
+        if (col) {
+          col.title = title;
+          col.date = date;
+        }
+        showToast(`已更新項目「${title}」`);
+      } else {
+        list.push({
+          id: uid(type === 'grades' ? 'gcol' : 'hcol'),
+          title,
+          date
+        });
+        showToast(`已新增項目「${title}」`);
+      }
+
+      saveState();
+      renderGradebook();
+      closeModal('gbColumnModal');
+    });
+
+    on('gbDeleteColumnBtn', 'click', () => {
+      const type = document.getElementById('gbColType').value;
+      const editId = document.getElementById('gbColEditId').value;
+      if (!editId) return;
+
+      const gb = ensureClassGradebook(getActiveClass());
+      const list = type === 'grades' ? gb.gradeColumns : gb.hwColumns;
+      const col = list.find(c => c.id === editId);
+      if (!col) return;
+      if (!confirm(`確定刪除「${col.title}」及其底下所有紀錄嗎？`)) return;
+
+      if (type === 'grades') {
+        gb.gradeColumns = gb.gradeColumns.filter(c => c.id !== editId);
+        Object.keys(gb.scores).forEach(stuId => {
+          if (gb.scores[stuId]) delete gb.scores[stuId][editId];
+        });
+      } else {
+        gb.hwColumns = gb.hwColumns.filter(c => c.id !== editId);
+        Object.keys(gb.submissions).forEach(stuId => {
+          if (gb.submissions[stuId]) delete gb.submissions[stuId][editId];
+        });
+      }
+
+      saveState();
+      renderGradebook();
+      closeModal('gbColumnModal');
+      showToast(`已刪除項目「${col.title}」`);
+    });
+
+    // 新增自訂作業繳交狀態
+    const submitNewStatus = () => {
+      const input = document.getElementById('gbNewStatusInput');
+      const val = input.value.trim();
+      if (!val) {
+        input.focus();
+        return showToast('請輸入狀態名稱');
+      }
+
+      const statuses = getSubmissionStatuses();
+      if (!statuses.includes(val)) {
+        statuses.push(val);
+      }
+
+      if (pendingStatusCellTarget) {
+        const gb = ensureClassGradebook(getActiveClass());
+        const { studentId, colId } = pendingStatusCellTarget;
+        if (!gb.submissions[studentId]) gb.submissions[studentId] = {};
+        gb.submissions[studentId][colId] = { status: val, reason: '' };
+        pendingStatusCellTarget = null;
+      }
+
+      input.value = '';
+      saveState();
+      renderGbStatusModalList();
+      renderGradebook();
+      closeModal('gbStatusModal');
+      showToast(`已新增並套用狀態「${val}」`);
+    };
+
+    on('gbSaveNewStatusBtn', 'click', submitNewStatus);
+    on('gbNewStatusInput', 'keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitNewStatus();
+      }
+    });
+
+    // Esc 鍵退出成績管理全螢幕
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !isGradebookOpen) return;
+      if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+      closeGradebook();
+    });
+  }
+
   // ==================== 啟動渲染（模組錯誤隔離） ====================
   function safeRun(label, fn) {
     try {
@@ -5047,5 +6125,6 @@
   initTodo();
   initEvents();
   initNotes();
+  initGradebook();
   initFirebaseAuth();
 })();
