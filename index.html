@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=29" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -1146,6 +1146,12 @@
         <span id="gbStatsSummary" class="gb-stats-text"></span>
         <span id="gbHintText" class="gb-hint-text">提示：點擊學生姓名可編輯或刪除｜點考試欄位「編輯」即可輸入分數、備註與調整考試資訊</span>
       </div>
+      <div id="gbHScrollBar" class="gb-hscroll-bar hidden">
+        <span class="gb-hscroll-label">橫向檢視</span>
+        <button type="button" id="gbScrollLeftBtn" class="gb-hscroll-btn" title="向左移動" aria-label="向左移動">◀</button>
+        <input type="range" id="gbScrollRange" class="gb-hscroll-range" min="0" max="100" value="0" aria-label="橫向拖曳捲動表格" />
+        <button type="button" id="gbScrollRightBtn" class="gb-hscroll-btn" title="向右移動" aria-label="向右移動">▶</button>
+      </div>
       <div id="gbTableContainer" class="gb-table-container"></div>
     </div>
   </div>
@@ -1254,6 +1260,10 @@
         <div class="field">
           <label for="gbColDateInput">日期（選填）</label>
           <input type="date" id="gbColDateInput" />
+        </div>
+        <div id="gbColPassField" class="field">
+          <label for="gbColPassInput">及格／標準分數（預設 60，低於此分數標紅字）</label>
+          <input type="number" id="gbColPassInput" inputmode="decimal" step="any" min="0" value="60" placeholder="例如：60、70、80" />
         </div>
       </div>
       <div class="modal-footer space-between">
@@ -1400,12 +1410,12 @@
             <button type="button" id="gbExportExcelBtn" class="gb-export-card-btn">
               <span class="gb-export-icon">📊</span>
               <span class="gb-export-title">匯出 Excel</span>
-              <span class="gb-export-desc">下載 .xlsx 試算表檔案</span>
+              <span class="gb-export-desc">A4 直式排版 .xlsx 檔案</span>
             </button>
             <button type="button" id="gbExportPdfBtn" class="gb-export-card-btn">
               <span class="gb-export-icon">📄</span>
               <span class="gb-export-title">匯出 PDF</span>
-              <span class="gb-export-desc">A4 橫式排版（含不及格紅字）</span>
+              <span class="gb-export-desc">A4 直式排版（含不及格紅字）</span>
             </button>
           </div>
         </div>
@@ -1419,6 +1429,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=41"></script>
+  <script src="script.js?v=43"></script>
 </body>
 </html>

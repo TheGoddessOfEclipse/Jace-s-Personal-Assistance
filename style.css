@@ -5665,3 +5665,221 @@ input[type="date"] {
   border-radius: var(--radius-sm);
   padding: 8px 11px;
 }
+
+/* ==================== 成績管理：各考試獨立標準分數標示 ==================== */
+.gb-col-meta-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gb-col-pass-tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #6B5E4F;
+  background: #EFE9DE;
+  border: 1px solid #DDD3C4;
+  border-radius: 99px;
+  padding: 1px 7px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* ==================== 成績管理：固定欄寬、空白填充欄與橫向拖曳鍵 ==================== */
+.gb-hscroll-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.gb-hscroll-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.gb-hscroll-btn {
+  width: 28px;
+  height: 26px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.gb-hscroll-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.gb-hscroll-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gb-hscroll-range {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--accent);
+  cursor: grab;
+}
+
+.gb-hscroll-range:active {
+  cursor: grabbing;
+}
+
+.gb-table-container {
+  background: #FAF8F4;
+  scrollbar-width: auto;
+}
+
+.gb-table-container::-webkit-scrollbar {
+  height: 11px;
+  width: 10px;
+}
+
+.gb-table-container::-webkit-scrollbar-track {
+  background: #EFECE5;
+}
+
+.gb-table-container::-webkit-scrollbar-thumb {
+  background: #BFB7AC;
+  border-radius: 6px;
+  border: 2px solid #EFECE5;
+}
+
+.gb-table-container::-webkit-scrollbar-thumb:hover {
+  background: #9B9286;
+}
+
+/* 鎖定欄寬，不再把少數項目拉寬撐滿整個螢幕 */
+.gb-table {
+  table-layout: fixed;
+  min-width: 0;
+}
+
+.gb-table thead th.gb-grade-col,
+.gb-table thead th.gb-hw-col,
+.gb-table thead th.gb-blank-col {
+  white-space: normal;
+  vertical-align: middle;
+}
+
+.gb-table .gb-grade-col,
+.gb-table .gb-score-cell {
+  width: 126px;
+  min-width: 126px;
+  max-width: 126px;
+}
+
+.gb-table .gb-grade-col.is-editing-col,
+.gb-table .gb-score-cell.is-editing-col {
+  width: 168px;
+  min-width: 168px;
+  max-width: 168px;
+}
+
+.gb-table .gb-hw-col,
+.gb-table .gb-hw-cell {
+  width: 162px;
+  min-width: 162px;
+  max-width: 162px;
+}
+
+.gb-table .gb-blank-col {
+  width: 126px;
+  min-width: 126px;
+  max-width: 126px;
+}
+
+.gb-table .gb-blank-col.is-hw {
+  width: 162px;
+  min-width: 162px;
+  max-width: 162px;
+}
+
+.gb-table .gb-col-avg-col {
+  width: 98px;
+  min-width: 98px;
+  max-width: 98px;
+}
+
+.gb-table .gb-hw-stat-cell {
+  width: 112px;
+  min-width: 112px;
+  max-width: 112px;
+}
+
+.gb-col-head-wrap {
+  min-width: 0;
+  width: 100%;
+}
+
+.gb-col-head-title {
+  word-break: break-word;
+}
+
+.gb-col-header-btn {
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.gb-score-note-preview,
+.gb-absent-reason,
+.gb-makeup-tag {
+  max-width: 110px;
+}
+
+/* 空白預留欄樣式 */
+.gb-table thead th.gb-blank-col {
+  background: #F7F4EE;
+}
+
+.gb-blank-head-btn {
+  border: 1px dashed transparent;
+  background: transparent;
+  color: #B4ACA1;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.gb-blank-head-btn.is-first {
+  color: var(--ink-muted);
+  border-color: var(--border-strong);
+}
+
+.gb-blank-head-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gb-table tbody td.gb-blank-cell {
+  background: #FCFBF8;
+}
+
+.gb-table tfoot td.gb-blank-cell {
+  background: #F4F0E8 !important;
+  color: #C2BAB0;
+}

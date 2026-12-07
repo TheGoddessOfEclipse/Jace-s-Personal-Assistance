@@ -5126,6 +5126,19 @@
   }
 
   // ==================== 成績管理系統（教學進度平台附屬） ====================
+  let lastGbViewportWidth = window.innerWidth;
+  let gbResizeTimer = null;
+
+  function parsePassScore(rawVal) {
+    if (rawVal === '' || rawVal === null || rawVal === undefined) return 60;
+    const num = Number(rawVal);
+    return Number.isFinite(num) && num >= 0 ? num : 60;
+  }
+
+  function getColPassScore(col) {
+    return parsePassScore(col && col.passScore);
+  }
+
   function createDefaultGradebook() {
     return {
       sortBy: 'seat_asc',
@@ -5153,7 +5166,8 @@
     const gradeColumns = toArray(raw.gradeColumns).map(c => ({
       id: c.id || uid('gcol'),
       title: (c.title || '').trim() || '未命名成績',
-      date: c.date || ''
+      date: c.date || '',
+      passScore: parsePassScore(c.passScore)
     }));
 
     const hwColumns = toArray(raw.hwColumns).map(c => ({
@@ -5322,6 +5336,19 @@
     return count > 0 ? sum / count : null;
   }
 
+  function computeStudentPassThreshold(gb, studentId) {
+    let sum = 0;
+    let count = 0;
+    gb.gradeColumns.forEach(col => {
+      const val = getEffectiveScore(gb, studentId, col.id);
+      if (val !== null) {
+        sum += getColPassScore(col);
+        count += 1;
+      }
+    });
+    return count > 0 ? sum / count : 60;
+  }
+
   function compareByClassAndSeat(a, b) {
     const clsCmp = (a.className || '').localeCompare(b.className || '', 'zh-Hant', { numeric: true });
     if (clsCmp !== 0) return clsCmp;
@@ -5412,12 +5439,35 @@
     return 'st-custom';
   }
 
+  function syncGradebookHScroll() {
+    const container = document.getElementById('gbTableContainer');
+    const bar = document.getElementById('gbHScrollBar');
+    const range = document.getElementById('gbScrollRange');
+    const leftBtn = document.getElementById('gbScrollLeftBtn');
+    const rightBtn = document.getElementById('gbScrollRightBtn');
+    if (!container || !bar || !range) return;
+
+    const maxScroll = Math.max(0, Math.round(container.scrollWidth - container.clientWidth));
+    if (maxScroll <= 4) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    range.max = String(maxScroll);
+    const cur = Math.min(maxScroll, Math.max(0, Math.round(container.scrollLeft)));
+    range.value = String(cur);
+    if (leftBtn) leftBtn.disabled = cur <= 2;
+    if (rightBtn) rightBtn.disabled = cur >= maxScroll - 2;
+  }
+
   function openGradebook() {
     isGradebookOpen = true;
     const overlay = document.getElementById('gradebookOverlay');
     if (overlay) overlay.classList.remove('hidden');
     document.body.classList.add('is-overview-open');
-    renderGradebook();
+    lastGbViewportWidth = window.innerWidth;
+    renderGradebook(true);
   }
 
   function closeGradebook() {
@@ -5440,6 +5490,12 @@
       : (isGrade ? '新增平時成績項目' : '新增作業繳交項目');
     document.getElementById('gbColTitleInput').value = isEdit ? col.title : '';
     document.getElementById('gbColDateInput').value = isEdit ? (col.date || '') : getTodayStr();
+
+    const passField = document.getElementById('gbColPassField');
+    const passInput = document.getElementById('gbColPassInput');
+    if (passField) passField.classList.toggle('hidden', !isGrade);
+    if (passInput) passInput.value = isEdit ? String(getColPassScore(col)) : '60';
+
     document.getElementById('gbDeleteColumnBtn').classList.toggle('hidden', !isEdit);
     openModal('gbColumnModal');
     setTimeout(() => {
@@ -5488,12 +5544,13 @@
     const gb = ensureClassGradebook(getActiveClass());
     const meta = getScoreMeta(gb, stu.id, col.id);
     const origScore = parseNumericScore((gb.scores[stu.id] || {})[col.id]);
+    const passScore = getColPassScore(col);
 
     document.getElementById('gbMakeupStuId').value = stu.id;
     document.getElementById('gbMakeupColId').value = col.id;
     document.getElementById('gbMakeupTitle').textContent = `${stu.name}｜補考成績`;
     const seatPrefix = [stu.className, stu.seatNo ? `${stu.seatNo}號` : ''].filter(Boolean).join(' ');
-    document.getElementById('gbMakeupSub').textContent = `${seatPrefix ? `${seatPrefix} ` : ''}${stu.name} — ${col.title}${col.date ? `（${col.date}）` : ''}`;
+    document.getElementById('gbMakeupSub').textContent = `${seatPrefix ? `${seatPrefix} ` : ''}${stu.name} — ${col.title}${col.date ? `（${col.date}）` : ''}｜及格標準 ${passScore} 分`;
 
     const origBox = document.getElementById('gbMakeupOrigInfo');
     if (origBox) {
@@ -5574,17 +5631,23 @@
     if (!table) return;
 
     const studentAvgs = [];
+    const studentThresholds = [];
     gb.students.forEach(stu => {
       const avg = computeStudentAverage(gb, stu.id);
-      if (avg !== null) studentAvgs.push(avg);
+      const threshold = computeStudentPassThreshold(gb, stu.id);
+      if (avg !== null) {
+        studentAvgs.push(avg);
+        studentThresholds.push(threshold);
+      }
       const cell = table.querySelector(`[data-stu-avg-id="${stu.id}"]`);
       if (cell) {
         cell.textContent = avg !== null ? avg.toFixed(1) : '—';
-        cell.classList.toggle('is-fail', avg !== null && avg < 60);
+        cell.classList.toggle('is-fail', avg !== null && avg < threshold);
       }
     });
 
     gb.gradeColumns.forEach(col => {
+      const passScore = getColPassScore(col);
       let sum = 0;
       let count = 0;
       gb.students.forEach(stu => {
@@ -5598,7 +5661,7 @@
       const footCell = table.querySelector(`[data-col-avg-id="${col.id}"]`);
       if (footCell) {
         footCell.textContent = colAvg !== null ? colAvg.toFixed(1) : '—';
-        footCell.classList.toggle('is-fail', colAvg !== null && colAvg < 60);
+        footCell.classList.toggle('is-fail', colAvg !== null && colAvg < passScore);
       }
     });
 
@@ -5607,12 +5670,15 @@
       const overall = studentAvgs.length > 0
         ? studentAvgs.reduce((a, b) => a + b, 0) / studentAvgs.length
         : null;
+      const overallThreshold = studentThresholds.length > 0
+        ? studentThresholds.reduce((a, b) => a + b, 0) / studentThresholds.length
+        : 60;
       overallEl.textContent = overall !== null ? overall.toFixed(1) : '—';
-      overallEl.classList.toggle('is-fail', overall !== null && overall < 60);
+      overallEl.classList.toggle('is-fail', overall !== null && overall < overallThreshold);
     }
   }
 
-  // ---------- 成績／作業匯出（Excel .xlsx & A4 橫式 PDF） ----------
+  // ---------- 成績／作業匯出（Excel .xlsx & A4 直式 PDF） ----------
   function getGbSortLabel(sortBy) {
     if (sortBy === 'avg_desc') return '平均分數（高 → 低）';
     if (sortBy === 'avg_asc') return '平均分數（低 → 高）';
@@ -5628,7 +5694,7 @@
 
     const sortedStudents = getSortedGradebookStudents(gb);
     const rows = [];
-    const colWidths = [{ wch: 10 }, { wch: 8 }, { wch: 12 }];
+    const colWidths = [{ wch: 7 }, { wch: 6 }, { wch: 10 }];
 
     if (scope === 'grades') {
       if (gb.gradeColumns.length === 0) {
@@ -5645,16 +5711,17 @@
 
       const header = ['班級', '座號', '姓名'];
       gb.gradeColumns.forEach((col, idx) => {
-        const label = `${col.title}${col.date ? ` (${col.date})` : ''}`;
+        const passScore = getColPassScore(col);
+        const label = `${col.title}${col.date ? ` (${col.date})` : ''} [標準${passScore}]`;
         header.push(label);
-        colWidths.push({ wch: Math.max(14, label.length * 1.6) });
+        colWidths.push({ wch: Math.min(18, Math.max(12, label.length * 1.15)) });
         if (colHasDetails[idx]) {
           header.push(`${col.title}（原分／備註）`);
-          colWidths.push({ wch: 24 });
+          colWidths.push({ wch: 18 });
         }
       });
       header.push('目前平均');
-      colWidths.push({ wch: 12 });
+      colWidths.push({ wch: 10 });
       rows.push(header);
 
       const studentAvgs = [];
@@ -5719,10 +5786,10 @@
       gb.hwColumns.forEach(col => {
         const label = `${col.title}${col.date ? ` (${col.date})` : ''}`;
         header.push(label);
-        colWidths.push({ wch: Math.max(16, label.length * 1.6) });
+        colWidths.push({ wch: Math.min(18, Math.max(13, label.length * 1.25)) });
       });
       header.push('繳交統計');
-      colWidths.push({ wch: 16 });
+      colWidths.push({ wch: 13 });
       rows.push(header);
 
       sortedStudents.forEach(stu => {
@@ -5765,11 +5832,13 @@
     if (typeof XLSX !== 'undefined' && XLSX.utils) {
       const ws = XLSX.utils.aoa_to_sheet(rows);
       ws['!cols'] = colWidths;
+      ws['!margins'] = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.25, footer: 0.25 };
+      ws['!pageSetup'] = { paperSize: 9, orientation: 'portrait', fitToWidth: 1, fitToHeight: 0 };
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, scopeLabel.slice(0, 31));
       XLSX.writeFile(wb, `${baseName}.xlsx`);
       closeModal('gbExportModal');
-      showToast(`已匯出 Excel 檔案「${baseName}.xlsx」`);
+      showToast(`已匯出 A4 直式 Excel「${baseName}.xlsx」`);
     } else {
       const csv = '\uFEFF' + rows
         .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
@@ -5807,20 +5876,26 @@
 
     if (scope === 'grades') {
       const headCols = gb.gradeColumns
-        .map(col => `<th>${escapeHtml(col.title)}${col.date ? `<div class="sub">${escapeHtml(col.date)}</div>` : ''}</th>`)
+        .map(col => {
+          const passScore = getColPassScore(col);
+          const subParts = [col.date || '', `標準 ${passScore}`].filter(Boolean).join('｜');
+          return `<th>${escapeHtml(col.title)}<div class="sub">${escapeHtml(subParts)}</div></th>`;
+        })
         .join('');
 
       const studentAvgs = [];
+      const studentThresholds = [];
       const bodyRows = sortedStudents.map(stu => {
         const stuScores = gb.scores[stu.id] || {};
         const stuNotes = (gb.scoreNotes || {})[stu.id] || {};
         const scoreCells = gb.gradeColumns.map(col => {
+          const passScore = getColPassScore(col);
           const origScore = parseNumericScore(stuScores[col.id]);
           const meta = getScoreMeta(gb, stu.id, col.id);
           const note = stuNotes[col.id] || '';
 
           if (meta.makeupScore !== null) {
-            const isFail = meta.makeupScore < 60;
+            const isFail = meta.makeupScore < passScore;
             const origTag = buildMakeupOriginLabel(origScore, meta);
             return `<td class="${isFail ? 'fail-cell' : ''}">
               <div class="score-num${isFail ? ' fail' : ''}">${meta.makeupScore}</div>
@@ -5837,7 +5912,7 @@
             </td>`;
           }
 
-          const isFail = origScore !== null && origScore < 60;
+          const isFail = origScore !== null && origScore < passScore;
           return `<td class="${isFail ? 'fail-cell' : ''}">
             <div class="score-num${isFail ? ' fail' : ''}">${origScore !== null ? origScore : '—'}</div>
             ${note ? `<div class="note-txt">${escapeHtml(note)}</div>` : ''}
@@ -5845,8 +5920,12 @@
         }).join('');
 
         const avg = computeStudentAverage(gb, stu.id);
-        if (avg !== null) studentAvgs.push(avg);
-        const avgFail = avg !== null && avg < 60;
+        const stuThreshold = computeStudentPassThreshold(gb, stu.id);
+        if (avg !== null) {
+          studentAvgs.push(avg);
+          studentThresholds.push(stuThreshold);
+        }
+        const avgFail = avg !== null && avg < stuThreshold;
 
         return `<tr>
           <td>${escapeHtml(stu.className || '—')}</td>
@@ -5858,6 +5937,7 @@
       }).join('');
 
       const footCols = gb.gradeColumns.map(col => {
+        const passScore = getColPassScore(col);
         let sum = 0;
         let count = 0;
         sortedStudents.forEach(stu => {
@@ -5868,22 +5948,25 @@
           }
         });
         const colAvg = count > 0 ? sum / count : null;
-        return `<td class="${colAvg !== null && colAvg < 60 ? 'fail' : ''}">${colAvg !== null ? colAvg.toFixed(1) : '—'}</td>`;
+        return `<td class="${colAvg !== null && colAvg < passScore ? 'fail' : ''}">${colAvg !== null ? colAvg.toFixed(1) : '—'}</td>`;
       }).join('');
 
       const overall = studentAvgs.length > 0
         ? studentAvgs.reduce((a, b) => a + b, 0) / studentAvgs.length
         : null;
+      const overallThreshold = studentThresholds.length > 0
+        ? studentThresholds.reduce((a, b) => a + b, 0) / studentThresholds.length
+        : 60;
 
       tableHtml = `
         <table>
           <thead>
             <tr>
-              <th style="width:62px;">班級</th>
-              <th style="width:48px;">座號</th>
-              <th style="width:88px;">姓名</th>
+              <th style="width:46px;">班級</th>
+              <th style="width:38px;">座號</th>
+              <th style="width:68px;">姓名</th>
               ${headCols}
-              <th class="avg-col" style="width:76px;">目前平均</th>
+              <th class="avg-col" style="width:62px;">目前平均</th>
             </tr>
           </thead>
           <tbody>${bodyRows}</tbody>
@@ -5891,7 +5974,7 @@
             <tr>
               <td colspan="3" class="foot-label">目前平均分數</td>
               ${footCols}
-              <td class="avg-col${overall !== null && overall < 60 ? ' fail' : ''}">${overall !== null ? overall.toFixed(1) : '—'}</td>
+              <td class="avg-col${overall !== null && overall < overallThreshold ? ' fail' : ''}">${overall !== null ? overall.toFixed(1) : '—'}</td>
             </tr>
           </tfoot>
         </table>
@@ -5943,11 +6026,11 @@
         <table>
           <thead>
             <tr>
-              <th style="width:62px;">班級</th>
-              <th style="width:48px;">座號</th>
-              <th style="width:88px;">姓名</th>
+              <th style="width:46px;">班級</th>
+              <th style="width:38px;">座號</th>
+              <th style="width:68px;">姓名</th>
               ${headCols}
-              <th class="avg-col" style="width:94px;">繳交統計</th>
+              <th class="avg-col" style="width:74px;">繳交統計</th>
             </tr>
           </thead>
           <tbody>${bodyRows}</tbody>
@@ -5974,11 +6057,11 @@
   <title>${escapeHtml(docTitle)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
-    @page { size: A4 landscape; margin: 12mm; }
+    @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px;
+      padding: 18px;
       font-family: 'Iansui', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
       color: #2E2B29;
       background: #FFFFFF;
@@ -5991,7 +6074,7 @@
       align-items: center;
       gap: 12px;
       padding: 10px 14px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       background: #F5F1EA;
       border: 1px solid #DDD5C9;
       border-radius: 8px;
@@ -6018,28 +6101,28 @@
       justify-content: space-between;
       align-items: flex-end;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
+      gap: 6px;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
       border-bottom: 2px solid #5B6E5C;
     }
     .doc-header h1 {
       margin: 0;
-      font-size: 20px;
+      font-size: 18px;
       color: #2E2B29;
     }
     .doc-meta {
-      font-size: 12px;
+      font-size: 11.5px;
       color: #6E6760;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12.5px;
+      font-size: 11.5px;
     }
     th, td {
       border: 1px solid #C9C1B6;
-      padding: 6px 7px;
+      padding: 5px 5px;
       text-align: center;
       vertical-align: middle;
     }
@@ -6048,7 +6131,7 @@
       font-weight: 600;
     }
     thead .sub {
-      font-size: 10.5px;
+      font-size: 9.5px;
       font-weight: 400;
       color: #776F67;
       margin-top: 2px;
@@ -6058,28 +6141,28 @@
       font-weight: 700;
       border-top: 2px solid #8E857B;
     }
-    .foot-label { text-align: right; padding-right: 12px; }
+    .foot-label { text-align: right; padding-right: 10px; }
     .stu-name { font-weight: 600; white-space: nowrap; }
     .avg-col { background: #FAF7F2; font-weight: 600; }
     .fail { color: #C0392B; font-weight: 700; }
     .fail-cell { background: #FDF2F1; }
     .absent-pill {
       display: inline-block;
-      padding: 1px 7px;
+      padding: 1px 6px;
       border-radius: 99px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
       background: #FDECEB;
       color: #B4382C;
     }
     .makeup-txt {
-      font-size: 10px;
+      font-size: 9.5px;
       color: #2E5A80;
       margin-top: 2px;
       word-break: break-word;
     }
     .note-txt {
-      font-size: 10.5px;
+      font-size: 9.5px;
       color: #6B6259;
       margin-top: 2px;
       word-break: break-word;
@@ -6087,9 +6170,9 @@
     .muted { color: #A69F97; }
     .hw-pill {
       display: inline-block;
-      padding: 1px 7px;
+      padding: 1px 6px;
       border-radius: 99px;
-      font-size: 11.5px;
+      font-size: 10.5px;
       font-weight: 600;
     }
     .hw-pill.st-done { background: #EEF4EC; color: #3B553D; }
@@ -6097,7 +6180,7 @@
     .hw-pill.st-fix { background: #FCF4E3; color: #8A6218; }
     .hw-pill.st-custom { background: #EDF2F7; color: #3E546B; }
     .reason-txt {
-      font-size: 10.5px;
+      font-size: 9.5px;
       color: #B4382C;
       margin-top: 2px;
       word-break: break-word;
@@ -6111,9 +6194,9 @@
 </head>
 <body>
   <div class="no-print">
-    <span>在列印視窗中將目的地選擇為「另存為 PDF」（iPad 請點列印預覽雙指縮放儲存），即可取得完整 PDF。</span>
+    <span>已設定為 <strong>A4 直式</strong> 版面：在列印視窗中選擇「另存為 PDF」（iPad 請於預覽頁雙指縮放儲存）即可。</span>
     <div class="no-print-actions">
-      <button type="button" class="primary" onclick="window.print()">🖨️ 列印 / 儲存為 PDF</button>
+      <button type="button" class="primary" onclick="window.print()">🖨️ 列印 / 儲存為 A4 直式 PDF</button>
       <button type="button" onclick="window.close()">關閉</button>
     </div>
   </div>
@@ -6136,9 +6219,12 @@
     closeModal('gbExportModal');
   }
 
-  function renderGradebook() {
+  function renderGradebook(resetScroll = false) {
     const container = document.getElementById('gbTableContainer');
     if (!container) return;
+
+    const prevScrollLeft = resetScroll ? 0 : container.scrollLeft;
+    const prevScrollTop = resetScroll ? 0 : container.scrollTop;
 
     const cls = getActiveClass();
     const gb = ensureClassGradebook(cls);
@@ -6176,9 +6262,9 @@
     if (hintEl) {
       hintEl.textContent = currentGbTab === 'grades'
         ? (editingGradeColId
-          ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」（保留原分並以補考計平均）、填寫備註，完成後請點該欄「✓ 完成」'
-          : '提示：點擊學生姓名可編輯或刪除｜點各考試欄「✎ 編輯」才可修改分數、未到考、補考、備註與考試資訊｜低於 60 分紅字')
-        : '提示：點擊學生姓名可編輯或刪除｜點擊作業表頭可更名或刪除｜選擇「未繳交」會展開原因欄';
+          ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」（保留原分並以補考計平均）、填寫備註，或點「⚙ 考試資訊」調整及格標準'
+          : '提示：點擊學生姓名可編輯或刪除｜點各考試欄「✎ 編輯」可修改分數、未到考、補考、備註與及格標準｜點空白欄位可快速新增')
+        : '提示：點擊學生姓名可編輯或刪除｜點擊作業表頭可更名或刪除｜選擇「未繳交」會展開原因欄｜點空白欄位可快速新增';
     }
 
     container.innerHTML = '';
@@ -6192,15 +6278,31 @@
       `;
       const btn = document.getElementById('gbEmptyAddStuBtn');
       if (btn) btn.addEventListener('click', () => openModal('gbStudentModal'));
+      syncGradebookHScroll();
       return;
     }
 
     const sortedStudents = getSortedGradebookStudents(gb);
+    const isNarrow = window.innerWidth <= 720;
+    const fixedLeftWidth = isNarrow ? (52 + 46 + 82) : (68 + 58 + 104);
+    const availWidth = Math.max(0, container.clientWidth - 2);
 
-    // ---------- 分頁 1：平時成績（預設檢視模式；點該欄「編輯」展開編輯介面） ----------
+    // ---------- 分頁 1：平時成績（固定欄寬＋自動補齊空白欄） ----------
     if (currentGbTab === 'grades') {
+      const stdColW = 126;
+      const editColW = 168;
+      const rightColW = 98;
+      const dataColsWidth = gb.gradeColumns.reduce(
+        (sum, col) => sum + (editingGradeColId === col.id ? editColW : stdColW),
+        0
+      );
+      const remaining = availWidth - fixedLeftWidth - rightColW - dataColsWidth;
+      const blankCount = remaining >= stdColW ? Math.floor(remaining / stdColW) : 0;
+      const totalWidth = fixedLeftWidth + dataColsWidth + blankCount * stdColW + rightColW;
+
       const table = document.createElement('table');
       table.className = 'gb-table';
+      table.style.width = `${totalWidth}px`;
 
       const thead = document.createElement('thead');
       const headTr = document.createElement('tr');
@@ -6212,16 +6314,24 @@
 
       gb.gradeColumns.forEach(col => {
         const isEditing = editingGradeColId === col.id;
+        const passScore = getColPassScore(col);
         const th = document.createElement('th');
-        if (isEditing) th.classList.add('is-editing-col');
+        th.className = `gb-grade-col${isEditing ? ' is-editing-col' : ''}`;
+
+        const metaHtml = `
+          <div class="gb-col-meta-row">
+            ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+            <span class="gb-col-pass-tag" title="此考試及格標準：${passScore} 分（低於此分標紅字）">標準 ${passScore}</span>
+          </div>
+        `;
 
         if (isEditing) {
           th.innerHTML = `
             <div class="gb-col-head-wrap">
               <div class="gb-col-head-title">${escapeHtml(col.title)}</div>
-              ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+              ${metaHtml}
               <div class="gb-col-head-actions">
-                <button type="button" class="gb-col-mini-btn" data-edit-col-info title="修改考試名稱、日期或刪除此欄">⚙ 考試資訊</button>
+                <button type="button" class="gb-col-mini-btn" data-edit-col-info title="修改考試名稱、日期、及格標準或刪除此欄">⚙ 考試資訊</button>
                 <button type="button" class="gb-col-mini-btn is-done-btn" data-exit-edit-col title="結束編輯此欄">✓ 完成</button>
               </div>
             </div>
@@ -6235,9 +6345,9 @@
           th.innerHTML = `
             <div class="gb-col-head-wrap">
               <div class="gb-col-head-title">${escapeHtml(col.title)}</div>
-              ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+              ${metaHtml}
               <div class="gb-col-head-actions">
-                <button type="button" class="gb-col-mini-btn" data-enter-edit-col title="開啟編輯介面（修改分數、未到考、補考、備註與考試資訊）">✎ 編輯</button>
+                <button type="button" class="gb-col-mini-btn" data-enter-edit-col title="開啟編輯介面（修改分數、未到考、補考、備註與及格標準）">✎ 編輯</button>
               </div>
             </div>
           `;
@@ -6249,6 +6359,14 @@
 
         headTr.appendChild(th);
       });
+
+      for (let b = 0; b < blankCount; b++) {
+        const thBlank = document.createElement('th');
+        thBlank.className = 'gb-blank-col';
+        thBlank.innerHTML = `<button type="button" class="gb-blank-head-btn${b === 0 ? ' is-first' : ''}" title="點擊新增考試項目">${b === 0 ? '＋ 新增考試' : '尚未建立'}</button>`;
+        thBlank.querySelector('button').addEventListener('click', () => openGbColumnModal('grades', null));
+        headTr.appendChild(thBlank);
+      }
 
       const thAvg = document.createElement('th');
       thAvg.className = 'gb-col-avg-col';
@@ -6287,6 +6405,7 @@
 
         gb.gradeColumns.forEach((col, colIdx) => {
           const isEditing = editingGradeColId === col.id;
+          const passScore = getColPassScore(col);
           const td = document.createElement('td');
           td.className = `gb-score-cell${isEditing ? ' is-editing-col' : ''}`;
           const origScore = parseNumericScore(stuScores[col.id]);
@@ -6302,8 +6421,7 @@
             input.inputMode = 'decimal';
             input.step = 'any';
             input.min = '0';
-            input.max = '100';
-            input.className = `gb-score-input${origScore !== null && origScore < 60 ? ' is-fail' : ''}`;
+            input.className = `gb-score-input${origScore !== null && origScore < passScore ? ' is-fail' : ''}`;
             input.value = origScore !== null ? String(origScore) : '';
             input.placeholder = meta.absent ? '已登記未到考' : '原始分數';
             input.disabled = meta.absent && origScore === null;
@@ -6321,7 +6439,7 @@
               } else {
                 gb.scores[stu.id][col.id] = parsed;
               }
-              input.classList.toggle('is-fail', parsed !== null && parsed < 60);
+              input.classList.toggle('is-fail', parsed !== null && parsed < passScore);
               updateGradeAveragesInPlace(gb);
               saveState();
             });
@@ -6340,14 +6458,13 @@
               }
             });
 
-            // 未到考 & 補考按鈕列
             const btnRow = document.createElement('div');
             btnRow.className = 'gb-cell-btn-row';
 
             const absentBtn = document.createElement('button');
             absentBtn.type = 'button';
             absentBtn.className = `gb-cell-sub-btn${meta.absent ? ' is-absent-active' : ''}`;
-            absentBtn.textContent = meta.absent ? `未到考` : '未到考';
+            absentBtn.textContent = '未到考';
             absentBtn.title = meta.absent
               ? `未到考原因：${meta.absentReason || '未填'}\n點擊修改原因或取消未到考`
               : '登記未到考並填寫原因';
@@ -6382,7 +6499,7 @@
 
             if (meta.makeupScore !== null) {
               const valDiv = document.createElement('div');
-              valDiv.className = `gb-score-val${meta.makeupScore < 60 ? ' is-fail' : ''}`;
+              valDiv.className = `gb-score-val${meta.makeupScore < passScore ? ' is-fail' : ''}`;
               valDiv.textContent = String(meta.makeupScore);
               viewWrap.appendChild(valDiv);
 
@@ -6408,7 +6525,7 @@
               }
             } else {
               const valDiv = document.createElement('div');
-              valDiv.className = `gb-score-val${origScore === null ? ' is-empty' : (origScore < 60 ? ' is-fail' : '')}`;
+              valDiv.className = `gb-score-val${origScore === null ? ' is-empty' : (origScore < passScore ? ' is-fail' : '')}`;
               valDiv.textContent = origScore !== null ? String(origScore) : '—';
               viewWrap.appendChild(valDiv);
             }
@@ -6427,9 +6544,16 @@
           tr.appendChild(td);
         });
 
+        for (let b = 0; b < blankCount; b++) {
+          const tdBlank = document.createElement('td');
+          tdBlank.className = 'gb-blank-col gb-blank-cell';
+          tr.appendChild(tdBlank);
+        }
+
         const avg = computeStudentAverage(gb, stu.id);
+        const stuThreshold = computeStudentPassThreshold(gb, stu.id);
         const tdAvg = document.createElement('td');
-        tdAvg.className = `gb-col-avg-col gb-avg-value${avg !== null && avg < 60 ? ' is-fail' : ''}`;
+        tdAvg.className = `gb-col-avg-col gb-avg-value${avg !== null && avg < stuThreshold ? ' is-fail' : ''}`;
         tdAvg.dataset.stuAvgId = stu.id;
         tdAvg.textContent = avg !== null ? avg.toFixed(1) : '—';
         tr.appendChild(tdAvg);
@@ -6438,7 +6562,6 @@
       });
       table.appendChild(tbody);
 
-      // 最底列：目前平均分數（全班各科平均 ＋ 全班總平均）
       const tfoot = document.createElement('tfoot');
       const footTr = document.createElement('tr');
       const tdFootLabel = document.createElement('td');
@@ -6455,6 +6578,13 @@
         footTr.appendChild(td);
       });
 
+      for (let b = 0; b < blankCount; b++) {
+        const tdBlank = document.createElement('td');
+        tdBlank.className = 'gb-blank-col gb-blank-cell';
+        tdBlank.textContent = '—';
+        footTr.appendChild(tdBlank);
+      }
+
       const tdOverall = document.createElement('td');
       tdOverall.className = 'gb-col-avg-col gb-avg-value';
       tdOverall.dataset.overallAvg = '1';
@@ -6465,12 +6595,24 @@
       table.appendChild(tfoot);
       container.appendChild(table);
       updateGradeAveragesInPlace(gb);
+
+      container.scrollLeft = prevScrollLeft;
+      container.scrollTop = prevScrollTop;
+      requestAnimationFrame(syncGradebookHScroll);
       return;
     }
 
-    // ---------- 分頁 2：作業繳交紀錄 ----------
+    // ---------- 分頁 2：作業繳交紀錄（固定欄寬＋自動補齊空白欄） ----------
+    const hwColW = 162;
+    const hwRightColW = 112;
+    const hwDataWidth = gb.hwColumns.length * hwColW;
+    const hwRemaining = availWidth - fixedLeftWidth - hwRightColW - hwDataWidth;
+    const hwBlankCount = hwRemaining >= hwColW ? Math.floor(hwRemaining / hwColW) : 0;
+    const hwTotalWidth = fixedLeftWidth + hwDataWidth + hwBlankCount * hwColW + hwRightColW;
+
     const table = document.createElement('table');
     table.className = 'gb-table';
+    table.style.width = `${hwTotalWidth}px`;
 
     const thead = document.createElement('thead');
     const headTr = document.createElement('tr');
@@ -6482,6 +6624,7 @@
 
     gb.hwColumns.forEach(col => {
       const th = document.createElement('th');
+      th.className = 'gb-hw-col';
       th.innerHTML = `
         <button type="button" class="gb-col-header-btn" title="點擊編輯或刪除此作業項目">
           <span>${escapeHtml(col.title)}</span>
@@ -6491,6 +6634,14 @@
       th.querySelector('button').addEventListener('click', () => openGbColumnModal('homework', col));
       headTr.appendChild(th);
     });
+
+    for (let b = 0; b < hwBlankCount; b++) {
+      const thBlank = document.createElement('th');
+      thBlank.className = 'gb-blank-col is-hw';
+      thBlank.innerHTML = `<button type="button" class="gb-blank-head-btn${b === 0 ? ' is-first' : ''}" title="點擊新增作業項目">${b === 0 ? '＋ 新增作業' : '尚未建立'}</button>`;
+      thBlank.querySelector('button').addEventListener('click', () => openGbColumnModal('homework', null));
+      headTr.appendChild(thBlank);
+    }
 
     const thStat = document.createElement('th');
     thStat.className = 'gb-hw-stat-cell';
@@ -6606,6 +6757,12 @@
         tr.appendChild(td);
       });
 
+      for (let b = 0; b < hwBlankCount; b++) {
+        const tdBlank = document.createElement('td');
+        tdBlank.className = 'gb-blank-col is-hw gb-blank-cell';
+        tr.appendChild(tdBlank);
+      }
+
       const tdStat = document.createElement('td');
       tdStat.className = 'gb-hw-stat-cell';
       if (gb.hwColumns.length === 0) {
@@ -6619,7 +6776,6 @@
     });
     table.appendChild(tbody);
 
-    // 最底列：各作業已繳交人數統計
     const tfoot = document.createElement('tfoot');
     const footTr = document.createElement('tr');
     const tdFootLabel = document.createElement('td');
@@ -6642,6 +6798,13 @@
       footTr.appendChild(td);
     });
 
+    for (let b = 0; b < hwBlankCount; b++) {
+      const tdBlank = document.createElement('td');
+      tdBlank.className = 'gb-blank-col is-hw gb-blank-cell';
+      tdBlank.textContent = '—';
+      footTr.appendChild(tdBlank);
+    }
+
     const tdTotalFoot = document.createElement('td');
     tdTotalFoot.className = 'gb-hw-stat-cell';
     tdTotalFoot.textContent = `共 ${gb.hwColumns.length} 項`;
@@ -6650,11 +6813,41 @@
     tfoot.appendChild(footTr);
     table.appendChild(tfoot);
     container.appendChild(table);
+
+    container.scrollLeft = prevScrollLeft;
+    container.scrollTop = prevScrollTop;
+    requestAnimationFrame(syncGradebookHScroll);
   }
 
   function initGradebook() {
     on('openGradebookBtn', 'click', openGradebook);
     on('closeGradebookBtn', 'click', closeGradebook);
+
+    // 橫向拖曳捲動控制（滑桿＋左右鍵＋表格原生捲軸雙向同步）
+    on('gbTableContainer', 'scroll', syncGradebookHScroll);
+    on('gbScrollRange', 'input', (e) => {
+      const container = document.getElementById('gbTableContainer');
+      if (container) {
+        container.scrollLeft = Number(e.target.value) || 0;
+        syncGradebookHScroll();
+      }
+    });
+    on('gbScrollLeftBtn', 'click', () => {
+      const container = document.getElementById('gbTableContainer');
+      if (container) container.scrollBy({ left: -260, behavior: 'smooth' });
+    });
+    on('gbScrollRightBtn', 'click', () => {
+      const container = document.getElementById('gbTableContainer');
+      if (container) container.scrollBy({ left: 260, behavior: 'smooth' });
+    });
+
+    window.addEventListener('resize', () => {
+      if (!isGradebookOpen) return;
+      if (window.innerWidth === lastGbViewportWidth) return;
+      lastGbViewportWidth = window.innerWidth;
+      clearTimeout(gbResizeTimer);
+      gbResizeTimer = setTimeout(() => renderGradebook(false), 120);
+    });
 
     on('gbClassSelect', 'change', (e) => {
       state.teaching.activeClassId = e.target.value;
@@ -6663,14 +6856,14 @@
       movingPlanId = null;
       saveState();
       renderTeaching();
-      renderGradebook();
+      renderGradebook(true);
     });
 
     document.querySelectorAll('[data-gb-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         currentGbTab = btn.dataset.gbTab;
         editingGradeColId = null;
-        renderGradebook();
+        renderGradebook(true);
       });
     });
 
@@ -6968,6 +7161,8 @@
       const titleEl = document.getElementById('gbColTitleInput');
       const title = titleEl.value.trim();
       const date = document.getElementById('gbColDateInput').value || '';
+      const passInput = document.getElementById('gbColPassInput');
+      const passScore = type === 'grades' ? parsePassScore(passInput ? passInput.value : 60) : 60;
       if (!title) {
         titleEl.focus();
         return showToast('請輸入項目名稱');
@@ -6981,24 +7176,33 @@
         if (col) {
           col.title = title;
           col.date = date;
+          if (type === 'grades') col.passScore = passScore;
         }
-        showToast(`已更新項目「${title}」`);
+        showToast(type === 'grades' ? `已更新「${title}」（標準 ${passScore} 分）` : `已更新項目「${title}」`);
       } else {
-        const newCol = {
-          id: uid(type === 'grades' ? 'gcol' : 'hcol'),
-          title,
-          date
-        };
+        const newCol = type === 'grades'
+          ? { id: uid('gcol'), title, date, passScore }
+          : { id: uid('hcol'), title, date };
         list.push(newCol);
         if (type === 'grades') {
           editingGradeColId = newCol.id;
         }
-        showToast(`已新增項目「${title}」`);
+        showToast(type === 'grades' ? `已新增「${title}」（標準 ${passScore} 分）` : `已新增項目「${title}」`);
       }
 
       saveState();
       renderGradebook();
       closeModal('gbColumnModal');
+
+      if (!editId) {
+        const container = document.getElementById('gbTableContainer');
+        if (container) {
+          requestAnimationFrame(() => {
+            container.scrollLeft = container.scrollWidth;
+            syncGradebookHScroll();
+          });
+        }
+      }
     });
 
     on('gbDeleteColumnBtn', 'click', () => {
