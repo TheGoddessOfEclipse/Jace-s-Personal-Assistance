@@ -51,6 +51,7 @@
   let isGradebookOpen = false;
   let currentGbTab = 'grades'; // 'grades' | 'homework'
   let pendingStatusCellTarget = null;
+  let editingGradeColId = null;
   let colorModalTargetType = 'source'; // 'source' | 'teaching'
 
   let isGeneratingAiBriefing = false;
@@ -5132,6 +5133,8 @@
       gradeColumns: [],
       hwColumns: [],
       scores: {},
+      scoreNotes: {},
+      scoreMeta: {},
       submissions: {}
     };
   }
@@ -5173,6 +5176,42 @@
       });
     }
 
+    const scoreNotes = {};
+    if (raw.scoreNotes && typeof raw.scoreNotes === 'object') {
+      Object.entries(raw.scoreNotes).forEach(([stuId, colMap]) => {
+        if (!colMap || typeof colMap !== 'object') return;
+        const cleanMap = {};
+        Object.entries(colMap).forEach(([colId, text]) => {
+          const trimmed = String(text || '').trim();
+          if (trimmed) cleanMap[colId] = trimmed;
+        });
+        if (Object.keys(cleanMap).length > 0) scoreNotes[stuId] = cleanMap;
+      });
+    }
+
+    const scoreMeta = {};
+    if (raw.scoreMeta && typeof raw.scoreMeta === 'object') {
+      Object.entries(raw.scoreMeta).forEach(([stuId, colMap]) => {
+        if (!colMap || typeof colMap !== 'object') return;
+        const cleanMap = {};
+        Object.entries(colMap).forEach(([colId, rec]) => {
+          if (!rec || typeof rec !== 'object') return;
+          const absent = !!rec.absent;
+          const absentReason = String(rec.absentReason || '').trim();
+          const hasMakeup =
+            rec.makeupScore !== '' &&
+            rec.makeupScore !== null &&
+            rec.makeupScore !== undefined &&
+            Number.isFinite(Number(rec.makeupScore));
+          const makeupScore = hasMakeup ? Number(rec.makeupScore) : null;
+          if (absent || makeupScore !== null) {
+            cleanMap[colId] = { absent, absentReason: absent ? absentReason : '', makeupScore };
+          }
+        });
+        if (Object.keys(cleanMap).length > 0) scoreMeta[stuId] = cleanMap;
+      });
+    }
+
     const submissions = {};
     if (raw.submissions && typeof raw.submissions === 'object') {
       Object.entries(raw.submissions).forEach(([stuId, colMap]) => {
@@ -5193,7 +5232,7 @@
     const validSorts = ['seat_asc', 'avg_desc', 'avg_asc'];
     const sortBy = validSorts.includes(raw.sortBy) ? raw.sortBy : 'seat_asc';
 
-    return { sortBy, students, gradeColumns, hwColumns, scores, submissions };
+    return { sortBy, students, gradeColumns, hwColumns, scores, scoreNotes, scoreMeta, submissions };
   }
 
   function getSubmissionStatuses() {
@@ -5211,6 +5250,8 @@
     if (!Array.isArray(cls.gradebook.gradeColumns)) cls.gradebook.gradeColumns = [];
     if (!Array.isArray(cls.gradebook.hwColumns)) cls.gradebook.hwColumns = [];
     if (!cls.gradebook.scores || typeof cls.gradebook.scores !== 'object') cls.gradebook.scores = {};
+    if (!cls.gradebook.scoreNotes || typeof cls.gradebook.scoreNotes !== 'object') cls.gradebook.scoreNotes = {};
+    if (!cls.gradebook.scoreMeta || typeof cls.gradebook.scoreMeta !== 'object') cls.gradebook.scoreMeta = {};
     if (!cls.gradebook.submissions || typeof cls.gradebook.submissions !== 'object') cls.gradebook.submissions = {};
     if (!cls.gradebook.sortBy) cls.gradebook.sortBy = 'seat_asc';
     return cls.gradebook;
@@ -5222,12 +5263,57 @@
     return Number.isFinite(num) ? num : null;
   }
 
+  function getScoreMeta(gb, studentId, colId) {
+    const rec = ((gb.scoreMeta || {})[studentId] || {})[colId];
+    if (!rec || typeof rec !== 'object') {
+      return { absent: false, absentReason: '', makeupScore: null };
+    }
+    return {
+      absent: !!rec.absent,
+      absentReason: String(rec.absentReason || '').trim(),
+      makeupScore: parseNumericScore(rec.makeupScore)
+    };
+  }
+
+  function setScoreMeta(gb, studentId, colId, nextMeta) {
+    if (!gb.scoreMeta || typeof gb.scoreMeta !== 'object') gb.scoreMeta = {};
+    const absent = !!nextMeta.absent;
+    const absentReason = absent ? String(nextMeta.absentReason || '').trim() : '';
+    const makeupScore = parseNumericScore(nextMeta.makeupScore);
+
+    if (!absent && makeupScore === null) {
+      if (gb.scoreMeta[studentId]) {
+        delete gb.scoreMeta[studentId][colId];
+        if (Object.keys(gb.scoreMeta[studentId]).length === 0) {
+          delete gb.scoreMeta[studentId];
+        }
+      }
+      return;
+    }
+
+    if (!gb.scoreMeta[studentId]) gb.scoreMeta[studentId] = {};
+    gb.scoreMeta[studentId][colId] = { absent, absentReason, makeupScore };
+  }
+
+  // 有效採計分數：有補考優先採計補考成績；否則若未到考不計入平均；否則採計原始分數
+  function getEffectiveScore(gb, studentId, colId) {
+    const meta = getScoreMeta(gb, studentId, colId);
+    if (meta.makeupScore !== null) return meta.makeupScore;
+    if (meta.absent) return null;
+    return parseNumericScore((gb.scores[studentId] || {})[colId]);
+  }
+
+  function buildMakeupOriginLabel(origScore, meta) {
+    if (origScore !== null) return `原 ${origScore} 分`;
+    if (meta.absent) return meta.absentReason ? `原未到考：${meta.absentReason}` : '原未到考';
+    return '補考';
+  }
+
   function computeStudentAverage(gb, studentId) {
-    const stuScores = gb.scores[studentId] || {};
     let sum = 0;
     let count = 0;
     gb.gradeColumns.forEach(col => {
-      const val = parseNumericScore(stuScores[col.id]);
+      const val = getEffectiveScore(gb, studentId, col.id);
       if (val !== null) {
         sum += val;
         count += 1;
@@ -5283,7 +5369,6 @@
       while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
       if (parts.length === 0) return;
 
-      // 自動略過表頭列（如：班級 座號 姓名）
       if (idx === 0) {
         const joined = parts.join('');
         const looksLikeHeader = /(姓名|名字|學生)/.test(joined) && !parts.some(p => /^\d+$/.test(p));
@@ -5337,6 +5422,7 @@
 
   function closeGradebook() {
     isGradebookOpen = false;
+    editingGradeColId = null;
     const overlay = document.getElementById('gradebookOverlay');
     if (overlay) overlay.classList.add('hidden');
     if (!isOverviewOpen && !isNoteFsOpen) {
@@ -5350,7 +5436,7 @@
     document.getElementById('gbColType').value = type;
     document.getElementById('gbColEditId').value = isEdit ? col.id : '';
     document.getElementById('gbColumnModalTitle').textContent = isEdit
-      ? (isGrade ? '編輯成績項目' : '編輯作業項目')
+      ? (isGrade ? '編輯考試資訊' : '編輯作業項目')
       : (isGrade ? '新增平時成績項目' : '新增作業繳交項目');
     document.getElementById('gbColTitleInput').value = isEdit ? col.title : '';
     document.getElementById('gbColDateInput').value = isEdit ? (col.date || '') : getTodayStr();
@@ -5359,6 +5445,80 @@
     setTimeout(() => {
       const el = document.getElementById('gbColTitleInput');
       if (el) el.focus();
+    }, 60);
+  }
+
+  function openGbScoreNoteModal(stu, col) {
+    const gb = ensureClassGradebook(getActiveClass());
+    const curNote = ((gb.scoreNotes || {})[stu.id] || {})[col.id] || '';
+    document.getElementById('gbScoreNoteStuId').value = stu.id;
+    document.getElementById('gbScoreNoteColId').value = col.id;
+    document.getElementById('gbScoreNoteTitle').textContent = `${stu.name}｜考試備註`;
+    const seatPrefix = [stu.className, stu.seatNo ? `${stu.seatNo}號` : ''].filter(Boolean).join(' ');
+    document.getElementById('gbScoreNoteSub').textContent = `${seatPrefix ? `${seatPrefix} ` : ''}${stu.name} — ${col.title}${col.date ? `（${col.date}）` : ''}`;
+    const inputEl = document.getElementById('gbScoreNoteInput');
+    if (inputEl) inputEl.value = curNote;
+    openModal('gbScoreNoteModal');
+    setTimeout(() => {
+      if (inputEl) inputEl.focus();
+    }, 60);
+  }
+
+  function openGbAbsentModal(stu, col) {
+    const gb = ensureClassGradebook(getActiveClass());
+    const meta = getScoreMeta(gb, stu.id, col.id);
+    document.getElementById('gbAbsentStuId').value = stu.id;
+    document.getElementById('gbAbsentColId').value = col.id;
+    document.getElementById('gbAbsentTitle').textContent = `${stu.name}｜未到考登記`;
+    const seatPrefix = [stu.className, stu.seatNo ? `${stu.seatNo}號` : ''].filter(Boolean).join(' ');
+    document.getElementById('gbAbsentSub').textContent = `${seatPrefix ? `${seatPrefix} ` : ''}${stu.name} — ${col.title}${col.date ? `（${col.date}）` : ''}`;
+
+    const reasonInput = document.getElementById('gbAbsentReasonInput');
+    if (reasonInput) reasonInput.value = meta.absentReason || '';
+    const cancelBtn = document.getElementById('gbCancelAbsentBtn');
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !meta.absent);
+
+    openModal('gbAbsentModal');
+    setTimeout(() => {
+      if (reasonInput) reasonInput.focus();
+    }, 60);
+  }
+
+  function openGbMakeupModal(stu, col) {
+    const gb = ensureClassGradebook(getActiveClass());
+    const meta = getScoreMeta(gb, stu.id, col.id);
+    const origScore = parseNumericScore((gb.scores[stu.id] || {})[col.id]);
+
+    document.getElementById('gbMakeupStuId').value = stu.id;
+    document.getElementById('gbMakeupColId').value = col.id;
+    document.getElementById('gbMakeupTitle').textContent = `${stu.name}｜補考成績`;
+    const seatPrefix = [stu.className, stu.seatNo ? `${stu.seatNo}號` : ''].filter(Boolean).join(' ');
+    document.getElementById('gbMakeupSub').textContent = `${seatPrefix ? `${seatPrefix} ` : ''}${stu.name} — ${col.title}${col.date ? `（${col.date}）` : ''}`;
+
+    const origBox = document.getElementById('gbMakeupOrigInfo');
+    if (origBox) {
+      if (origScore !== null && meta.absent) {
+        origBox.textContent = `原始紀錄：${origScore} 分（另登記未到考：${meta.absentReason || '未填'}）`;
+      } else if (origScore !== null) {
+        origBox.textContent = `原始成績紀錄：${origScore} 分（將永久保留）`;
+      } else if (meta.absent) {
+        origBox.textContent = `原始紀錄：未到考（原因：${meta.absentReason || '未填'}）`;
+      } else {
+        origBox.textContent = '原始成績紀錄：尚未登記';
+      }
+    }
+
+    const scoreInput = document.getElementById('gbMakeupScoreInput');
+    if (scoreInput) scoreInput.value = meta.makeupScore !== null ? String(meta.makeupScore) : '';
+    const clearBtn = document.getElementById('gbClearMakeupBtn');
+    if (clearBtn) clearBtn.classList.toggle('hidden', meta.makeupScore === null);
+
+    openModal('gbMakeupModal');
+    setTimeout(() => {
+      if (scoreInput) {
+        scoreInput.focus();
+        scoreInput.select();
+      }
     }, 60);
   }
 
@@ -5428,7 +5588,7 @@
       let sum = 0;
       let count = 0;
       gb.students.forEach(stu => {
-        const val = parseNumericScore((gb.scores[stu.id] || {})[col.id]);
+        const val = getEffectiveScore(gb, stu.id, col.id);
         if (val !== null) {
           sum += val;
           count += 1;
@@ -5452,6 +5612,530 @@
     }
   }
 
+  // ---------- 成績／作業匯出（Excel .xlsx & A4 橫式 PDF） ----------
+  function getGbSortLabel(sortBy) {
+    if (sortBy === 'avg_desc') return '平均分數（高 → 低）';
+    if (sortBy === 'avg_asc') return '平均分數（低 → 高）';
+    return '班級座號（小 → 大）';
+  }
+
+  function exportGradebookExcel(scope) {
+    const cls = getActiveClass();
+    const gb = ensureClassGradebook(cls);
+    if (gb.students.length === 0) {
+      return showToast('目前尚未建立學生名單，無法匯出');
+    }
+
+    const sortedStudents = getSortedGradebookStudents(gb);
+    const rows = [];
+    const colWidths = [{ wch: 10 }, { wch: 8 }, { wch: 12 }];
+
+    if (scope === 'grades') {
+      if (gb.gradeColumns.length === 0) {
+        return showToast('目前尚未建立任何考試成績欄位');
+      }
+
+      const colHasDetails = gb.gradeColumns.map(col =>
+        sortedStudents.some(stu => {
+          const note = ((gb.scoreNotes || {})[stu.id] || {})[col.id];
+          const meta = getScoreMeta(gb, stu.id, col.id);
+          return !!(note || meta.absent || meta.makeupScore !== null);
+        })
+      );
+
+      const header = ['班級', '座號', '姓名'];
+      gb.gradeColumns.forEach((col, idx) => {
+        const label = `${col.title}${col.date ? ` (${col.date})` : ''}`;
+        header.push(label);
+        colWidths.push({ wch: Math.max(14, label.length * 1.6) });
+        if (colHasDetails[idx]) {
+          header.push(`${col.title}（原分／備註）`);
+          colWidths.push({ wch: 24 });
+        }
+      });
+      header.push('目前平均');
+      colWidths.push({ wch: 12 });
+      rows.push(header);
+
+      const studentAvgs = [];
+      sortedStudents.forEach(stu => {
+        const row = [stu.className || '', stu.seatNo || '', stu.name || ''];
+        const stuScores = gb.scores[stu.id] || {};
+        const stuNotes = (gb.scoreNotes || {})[stu.id] || {};
+
+        gb.gradeColumns.forEach((col, idx) => {
+          const origScore = parseNumericScore(stuScores[col.id]);
+          const meta = getScoreMeta(gb, stu.id, col.id);
+          const note = stuNotes[col.id] || '';
+          const detailParts = [];
+
+          if (meta.makeupScore !== null) {
+            row.push(meta.makeupScore);
+            detailParts.push(`補考（${buildMakeupOriginLabel(origScore, meta)}）`);
+          } else if (meta.absent) {
+            row.push('未到考');
+            detailParts.push(`未到考原因：${meta.absentReason || '未填'}`);
+          } else {
+            row.push(origScore !== null ? origScore : '');
+          }
+
+          if (note) detailParts.push(`備註：${note}`);
+          if (colHasDetails[idx]) {
+            row.push(detailParts.join('；'));
+          }
+        });
+
+        const avg = computeStudentAverage(gb, stu.id);
+        if (avg !== null) studentAvgs.push(avg);
+        row.push(avg !== null ? Number(avg.toFixed(1)) : '');
+        rows.push(row);
+      });
+
+      const foot = ['目前平均分數', '', ''];
+      gb.gradeColumns.forEach((col, idx) => {
+        let sum = 0;
+        let count = 0;
+        sortedStudents.forEach(stu => {
+          const val = getEffectiveScore(gb, stu.id, col.id);
+          if (val !== null) {
+            sum += val;
+            count += 1;
+          }
+        });
+        foot.push(count > 0 ? Number((sum / count).toFixed(1)) : '');
+        if (colHasDetails[idx]) foot.push('');
+      });
+      const overall = studentAvgs.length > 0
+        ? studentAvgs.reduce((a, b) => a + b, 0) / studentAvgs.length
+        : null;
+      foot.push(overall !== null ? Number(overall.toFixed(1)) : '');
+      rows.push(foot);
+    } else {
+      if (gb.hwColumns.length === 0) {
+        return showToast('目前尚未建立任何作業繳交欄位');
+      }
+
+      const header = ['班級', '座號', '姓名'];
+      gb.hwColumns.forEach(col => {
+        const label = `${col.title}${col.date ? ` (${col.date})` : ''}`;
+        header.push(label);
+        colWidths.push({ wch: Math.max(16, label.length * 1.6) });
+      });
+      header.push('繳交統計');
+      colWidths.push({ wch: 16 });
+      rows.push(header);
+
+      sortedStudents.forEach(stu => {
+        const row = [stu.className || '', stu.seatNo || '', stu.name || ''];
+        const stuSubs = gb.submissions[stu.id] || {};
+        let doneCount = 0;
+        let missingCount = 0;
+
+        gb.hwColumns.forEach(col => {
+          const rec = stuSubs[col.id] || { status: '', reason: '' };
+          const st = rec.status || '';
+          const reason = rec.reason || '';
+          if (st === '已繳交' || st === '已訂正') doneCount += 1;
+          if (st === '未繳交') missingCount += 1;
+          row.push(st === '未繳交' && reason ? `未繳交（${reason}）` : st);
+        });
+
+        row.push(`已交 ${doneCount}/${gb.hwColumns.length}${missingCount > 0 ? `，未交 ${missingCount}` : ''}`);
+        rows.push(row);
+      });
+
+      const foot = ['繳交人數統計', '', ''];
+      gb.hwColumns.forEach(col => {
+        let colDone = 0;
+        let colMissing = 0;
+        sortedStudents.forEach(stu => {
+          const st = ((gb.submissions[stu.id] || {})[col.id] || {}).status || '';
+          if (st === '已繳交' || st === '已訂正') colDone += 1;
+          if (st === '未繳交') colMissing += 1;
+        });
+        foot.push(`已交 ${colDone}/${sortedStudents.length}${colMissing > 0 ? `（未交 ${colMissing}）` : ''}`);
+      });
+      foot.push(`共 ${gb.hwColumns.length} 項`);
+      rows.push(foot);
+    }
+
+    const scopeLabel = scope === 'grades' ? '平時成績' : '作業繳交紀錄';
+    const baseName = `${cls.name}_${scopeLabel}_${getTodayStr()}`;
+
+    if (typeof XLSX !== 'undefined' && XLSX.utils) {
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = colWidths;
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, scopeLabel.slice(0, 31));
+      XLSX.writeFile(wb, `${baseName}.xlsx`);
+      closeModal('gbExportModal');
+      showToast(`已匯出 Excel 檔案「${baseName}.xlsx」`);
+    } else {
+      const csv = '\uFEFF' + rows
+        .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${baseName}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      closeModal('gbExportModal');
+      showToast(`已匯出試算表「${baseName}.csv」`);
+    }
+  }
+
+  function exportGradebookPdf(scope) {
+    const cls = getActiveClass();
+    const gb = ensureClassGradebook(cls);
+    if (gb.students.length === 0) {
+      return showToast('目前尚未建立學生名單，無法匯出');
+    }
+    if (scope === 'grades' && gb.gradeColumns.length === 0) {
+      return showToast('目前尚未建立任何考試成績欄位');
+    }
+    if (scope === 'homework' && gb.hwColumns.length === 0) {
+      return showToast('目前尚未建立任何作業繳交欄位');
+    }
+
+    const sortedStudents = getSortedGradebookStudents(gb);
+    const scopeLabel = scope === 'grades' ? '平時成績表' : '作業繳交紀錄表';
+    const docTitle = `${cls.name}｜${scopeLabel}（${getTodayStr()}）`;
+
+    let tableHtml = '';
+
+    if (scope === 'grades') {
+      const headCols = gb.gradeColumns
+        .map(col => `<th>${escapeHtml(col.title)}${col.date ? `<div class="sub">${escapeHtml(col.date)}</div>` : ''}</th>`)
+        .join('');
+
+      const studentAvgs = [];
+      const bodyRows = sortedStudents.map(stu => {
+        const stuScores = gb.scores[stu.id] || {};
+        const stuNotes = (gb.scoreNotes || {})[stu.id] || {};
+        const scoreCells = gb.gradeColumns.map(col => {
+          const origScore = parseNumericScore(stuScores[col.id]);
+          const meta = getScoreMeta(gb, stu.id, col.id);
+          const note = stuNotes[col.id] || '';
+
+          if (meta.makeupScore !== null) {
+            const isFail = meta.makeupScore < 60;
+            const origTag = buildMakeupOriginLabel(origScore, meta);
+            return `<td class="${isFail ? 'fail-cell' : ''}">
+              <div class="score-num${isFail ? ' fail' : ''}">${meta.makeupScore}</div>
+              <div class="makeup-txt">補考（${escapeHtml(origTag)}）</div>
+              ${note ? `<div class="note-txt">${escapeHtml(note)}</div>` : ''}
+            </td>`;
+          }
+
+          if (meta.absent) {
+            return `<td>
+              <span class="absent-pill">未到考</span>
+              ${meta.absentReason ? `<div class="reason-txt">${escapeHtml(meta.absentReason)}</div>` : ''}
+              ${note ? `<div class="note-txt">${escapeHtml(note)}</div>` : ''}
+            </td>`;
+          }
+
+          const isFail = origScore !== null && origScore < 60;
+          return `<td class="${isFail ? 'fail-cell' : ''}">
+            <div class="score-num${isFail ? ' fail' : ''}">${origScore !== null ? origScore : '—'}</div>
+            ${note ? `<div class="note-txt">${escapeHtml(note)}</div>` : ''}
+          </td>`;
+        }).join('');
+
+        const avg = computeStudentAverage(gb, stu.id);
+        if (avg !== null) studentAvgs.push(avg);
+        const avgFail = avg !== null && avg < 60;
+
+        return `<tr>
+          <td>${escapeHtml(stu.className || '—')}</td>
+          <td>${escapeHtml(stu.seatNo || '—')}</td>
+          <td class="stu-name">${escapeHtml(stu.name)}</td>
+          ${scoreCells}
+          <td class="avg-col${avgFail ? ' fail' : ''}">${avg !== null ? avg.toFixed(1) : '—'}</td>
+        </tr>`;
+      }).join('');
+
+      const footCols = gb.gradeColumns.map(col => {
+        let sum = 0;
+        let count = 0;
+        sortedStudents.forEach(stu => {
+          const val = getEffectiveScore(gb, stu.id, col.id);
+          if (val !== null) {
+            sum += val;
+            count += 1;
+          }
+        });
+        const colAvg = count > 0 ? sum / count : null;
+        return `<td class="${colAvg !== null && colAvg < 60 ? 'fail' : ''}">${colAvg !== null ? colAvg.toFixed(1) : '—'}</td>`;
+      }).join('');
+
+      const overall = studentAvgs.length > 0
+        ? studentAvgs.reduce((a, b) => a + b, 0) / studentAvgs.length
+        : null;
+
+      tableHtml = `
+        <table>
+          <thead>
+            <tr>
+              <th style="width:62px;">班級</th>
+              <th style="width:48px;">座號</th>
+              <th style="width:88px;">姓名</th>
+              ${headCols}
+              <th class="avg-col" style="width:76px;">目前平均</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3" class="foot-label">目前平均分數</td>
+              ${footCols}
+              <td class="avg-col${overall !== null && overall < 60 ? ' fail' : ''}">${overall !== null ? overall.toFixed(1) : '—'}</td>
+            </tr>
+          </tfoot>
+        </table>
+      `;
+    } else {
+      const headCols = gb.hwColumns
+        .map(col => `<th>${escapeHtml(col.title)}${col.date ? `<div class="sub">${escapeHtml(col.date)}</div>` : ''}</th>`)
+        .join('');
+
+      const bodyRows = sortedStudents.map(stu => {
+        const stuSubs = gb.submissions[stu.id] || {};
+        let doneCount = 0;
+        let missingCount = 0;
+
+        const hwCells = gb.hwColumns.map(col => {
+          const rec = stuSubs[col.id] || { status: '', reason: '' };
+          const st = rec.status || '';
+          const reason = rec.reason || '';
+          if (st === '已繳交' || st === '已訂正') doneCount += 1;
+          if (st === '未繳交') missingCount += 1;
+          const stClass = getSubmissionStatusClass(st);
+          return `<td>
+            ${st ? `<span class="hw-pill ${stClass}">${escapeHtml(st)}</span>` : '<span class="muted">—</span>'}
+            ${st === '未繳交' && reason ? `<div class="reason-txt">${escapeHtml(reason)}</div>` : ''}
+          </td>`;
+        }).join('');
+
+        return `<tr>
+          <td>${escapeHtml(stu.className || '—')}</td>
+          <td>${escapeHtml(stu.seatNo || '—')}</td>
+          <td class="stu-name">${escapeHtml(stu.name)}</td>
+          ${hwCells}
+          <td class="avg-col">已交 ${doneCount}/${gb.hwColumns.length}${missingCount > 0 ? `<div class="fail">未交 ${missingCount}</div>` : ''}</td>
+        </tr>`;
+      }).join('');
+
+      const footCols = gb.hwColumns.map(col => {
+        let colDone = 0;
+        let colMissing = 0;
+        sortedStudents.forEach(stu => {
+          const st = ((gb.submissions[stu.id] || {})[col.id] || {}).status || '';
+          if (st === '已繳交' || st === '已訂正') colDone += 1;
+          if (st === '未繳交') colMissing += 1;
+        });
+        return `<td>已交 ${colDone}/${sortedStudents.length}${colMissing > 0 ? `<div class="fail">未交 ${colMissing}</div>` : ''}</td>`;
+      }).join('');
+
+      tableHtml = `
+        <table>
+          <thead>
+            <tr>
+              <th style="width:62px;">班級</th>
+              <th style="width:48px;">座號</th>
+              <th style="width:88px;">姓名</th>
+              ${headCols}
+              <th class="avg-col" style="width:94px;">繳交統計</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3" class="foot-label">繳交人數統計</td>
+              ${footCols}
+              <td class="avg-col">共 ${gb.hwColumns.length} 項</td>
+            </tr>
+          </tfoot>
+        </table>
+      `;
+    }
+
+    const printWin = window.open('', '_blank');
+    if (!printWin) {
+      return showToast('瀏覽器封鎖了彈出視窗，請允許彈出視窗後再匯出 PDF');
+    }
+
+    const html = `<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(docTitle)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: 'Iansui', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #2E2B29;
+      background: #FFFFFF;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .no-print {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      background: #F5F1EA;
+      border: 1px solid #DDD5C9;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .no-print-actions { display: flex; gap: 8px; }
+    .no-print button {
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: 1px solid #C8BFB3;
+      background: #FFFFFF;
+      color: #33302E;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .no-print button.primary {
+      background: #5B6E5C;
+      border-color: #5B6E5C;
+      color: #FFFFFF;
+    }
+    .doc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #5B6E5C;
+    }
+    .doc-header h1 {
+      margin: 0;
+      font-size: 20px;
+      color: #2E2B29;
+    }
+    .doc-meta {
+      font-size: 12px;
+      color: #6E6760;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      border: 1px solid #C9C1B6;
+      padding: 6px 7px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    thead th {
+      background: #F4EFE6;
+      font-weight: 600;
+    }
+    thead .sub {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: #776F67;
+      margin-top: 2px;
+    }
+    tfoot td {
+      background: #F4EFE6;
+      font-weight: 700;
+      border-top: 2px solid #8E857B;
+    }
+    .foot-label { text-align: right; padding-right: 12px; }
+    .stu-name { font-weight: 600; white-space: nowrap; }
+    .avg-col { background: #FAF7F2; font-weight: 600; }
+    .fail { color: #C0392B; font-weight: 700; }
+    .fail-cell { background: #FDF2F1; }
+    .absent-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #FDECEB;
+      color: #B4382C;
+    }
+    .makeup-txt {
+      font-size: 10px;
+      color: #2E5A80;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .note-txt {
+      font-size: 10.5px;
+      color: #6B6259;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .muted { color: #A69F97; }
+    .hw-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .hw-pill.st-done { background: #EEF4EC; color: #3B553D; }
+    .hw-pill.st-missing { background: #FDECEB; color: #B4382C; }
+    .hw-pill.st-fix { background: #FCF4E3; color: #8A6218; }
+    .hw-pill.st-custom { background: #EDF2F7; color: #3E546B; }
+    .reason-txt {
+      font-size: 10.5px;
+      color: #B4382C;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    tr { page-break-inside: avoid; }
+    @media print {
+      body { padding: 0; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <span>在列印視窗中將目的地選擇為「另存為 PDF」（iPad 請點列印預覽雙指縮放儲存），即可取得完整 PDF。</span>
+    <div class="no-print-actions">
+      <button type="button" class="primary" onclick="window.print()">🖨️ 列印 / 儲存為 PDF</button>
+      <button type="button" onclick="window.close()">關閉</button>
+    </div>
+  </div>
+  <div class="doc-header">
+    <h1>${escapeHtml(cls.name)}｜${escapeHtml(scopeLabel)}</h1>
+    <div class="doc-meta">人數：${sortedStudents.length} 人｜排序：${escapeHtml(getGbSortLabel(gb.sortBy))}｜匯出日期：${escapeHtml(getTodayStr())}</div>
+  </div>
+  ${tableHtml}
+  <script>
+    window.addEventListener('load', () => {
+      setTimeout(() => { window.print(); }, 350);
+    });
+  </script>
+</body>
+</html>`;
+
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
+    closeModal('gbExportModal');
+  }
+
   function renderGradebook() {
     const container = document.getElementById('gbTableContainer');
     if (!container) return;
@@ -5459,6 +6143,10 @@
     const cls = getActiveClass();
     const gb = ensureClassGradebook(cls);
     const statuses = getSubmissionStatuses();
+
+    if (editingGradeColId && !gb.gradeColumns.some(c => c.id === editingGradeColId)) {
+      editingGradeColId = null;
+    }
 
     const classSelect = document.getElementById('gbClassSelect');
     if (classSelect) {
@@ -5484,6 +6172,15 @@
       statsEl.textContent = `${cls.name}｜共 ${gb.students.length} 位學生・${gb.gradeColumns.length} 項平時成績・${gb.hwColumns.length} 項作業`;
     }
 
+    const hintEl = document.getElementById('gbHintText');
+    if (hintEl) {
+      hintEl.textContent = currentGbTab === 'grades'
+        ? (editingGradeColId
+          ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」（保留原分並以補考計平均）、填寫備註，完成後請點該欄「✓ 完成」'
+          : '提示：點擊學生姓名可編輯或刪除｜點各考試欄「✎ 編輯」才可修改分數、未到考、補考、備註與考試資訊｜低於 60 分紅字')
+        : '提示：點擊學生姓名可編輯或刪除｜點擊作業表頭可更名或刪除｜選擇「未繳交」會展開原因欄';
+    }
+
     container.innerHTML = '';
 
     if (gb.students.length === 0) {
@@ -5500,7 +6197,7 @@
 
     const sortedStudents = getSortedGradebookStudents(gb);
 
-    // ---------- 分頁 1：平時成績 ----------
+    // ---------- 分頁 1：平時成績（預設檢視模式；點該欄「編輯」展開編輯介面） ----------
     if (currentGbTab === 'grades') {
       const table = document.createElement('table');
       table.className = 'gb-table';
@@ -5514,14 +6211,42 @@
       `;
 
       gb.gradeColumns.forEach(col => {
+        const isEditing = editingGradeColId === col.id;
         const th = document.createElement('th');
-        th.innerHTML = `
-          <button type="button" class="gb-col-header-btn" title="點擊編輯或刪除此成績項目">
-            <span>${escapeHtml(col.title)}</span>
-            ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
-          </button>
-        `;
-        th.querySelector('button').addEventListener('click', () => openGbColumnModal('grades', col));
+        if (isEditing) th.classList.add('is-editing-col');
+
+        if (isEditing) {
+          th.innerHTML = `
+            <div class="gb-col-head-wrap">
+              <div class="gb-col-head-title">${escapeHtml(col.title)}</div>
+              ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+              <div class="gb-col-head-actions">
+                <button type="button" class="gb-col-mini-btn" data-edit-col-info title="修改考試名稱、日期或刪除此欄">⚙ 考試資訊</button>
+                <button type="button" class="gb-col-mini-btn is-done-btn" data-exit-edit-col title="結束編輯此欄">✓ 完成</button>
+              </div>
+            </div>
+          `;
+          th.querySelector('[data-edit-col-info]').addEventListener('click', () => openGbColumnModal('grades', col));
+          th.querySelector('[data-exit-edit-col]').addEventListener('click', () => {
+            editingGradeColId = null;
+            renderGradebook();
+          });
+        } else {
+          th.innerHTML = `
+            <div class="gb-col-head-wrap">
+              <div class="gb-col-head-title">${escapeHtml(col.title)}</div>
+              ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+              <div class="gb-col-head-actions">
+                <button type="button" class="gb-col-mini-btn" data-enter-edit-col title="開啟編輯介面（修改分數、未到考、補考、備註與考試資訊）">✎ 編輯</button>
+              </div>
+            </div>
+          `;
+          th.querySelector('[data-enter-edit-col]').addEventListener('click', () => {
+            editingGradeColId = col.id;
+            renderGradebook();
+          });
+        }
+
         headTr.appendChild(th);
       });
 
@@ -5558,47 +6283,147 @@
         tr.appendChild(tdName);
 
         const stuScores = gb.scores[stu.id] || {};
+        const stuNotes = (gb.scoreNotes || {})[stu.id] || {};
+
         gb.gradeColumns.forEach((col, colIdx) => {
+          const isEditing = editingGradeColId === col.id;
           const td = document.createElement('td');
-          td.className = 'gb-score-cell';
-          const scoreVal = parseNumericScore(stuScores[col.id]);
-          const input = document.createElement('input');
-          input.type = 'number';
-          input.inputMode = 'decimal';
-          input.step = 'any';
-          input.min = '0';
-          input.max = '100';
-          input.className = `gb-score-input${scoreVal !== null && scoreVal < 60 ? ' is-fail' : ''}`;
-          input.value = scoreVal !== null ? String(scoreVal) : '';
-          input.placeholder = '—';
-          input.dataset.rowIdx = rowIdx;
-          input.dataset.colIdx = colIdx;
+          td.className = `gb-score-cell${isEditing ? ' is-editing-col' : ''}`;
+          const origScore = parseNumericScore(stuScores[col.id]);
+          const meta = getScoreMeta(gb, stu.id, col.id);
+          const noteText = stuNotes[col.id] || '';
 
-          input.addEventListener('input', () => {
-            const parsed = parseNumericScore(input.value);
-            if (!gb.scores[stu.id]) gb.scores[stu.id] = {};
-            if (parsed === null) {
-              delete gb.scores[stu.id][col.id];
-            } else {
-              gb.scores[stu.id][col.id] = parsed;
+          if (isEditing) {
+            const editWrap = document.createElement('div');
+            editWrap.className = 'gb-score-edit-wrap';
+
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.inputMode = 'decimal';
+            input.step = 'any';
+            input.min = '0';
+            input.max = '100';
+            input.className = `gb-score-input${origScore !== null && origScore < 60 ? ' is-fail' : ''}`;
+            input.value = origScore !== null ? String(origScore) : '';
+            input.placeholder = meta.absent ? '已登記未到考' : '原始分數';
+            input.disabled = meta.absent && origScore === null;
+            if (meta.makeupScore !== null) {
+              input.title = `此欄保留原始成績；目前檢視與平均已採計補考成績（${meta.makeupScore} 分）`;
             }
-            input.classList.toggle('is-fail', parsed !== null && parsed < 60);
-            updateGradeAveragesInPlace(gb);
-            saveState();
-          });
+            input.dataset.rowIdx = rowIdx;
+            input.dataset.colIdx = colIdx;
 
-          input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const nextInput = tbody.querySelector(`input[data-row-idx="${rowIdx + 1}"][data-col-idx="${colIdx}"]`);
-              if (nextInput) {
-                nextInput.focus();
-                nextInput.select();
+            input.addEventListener('input', () => {
+              const parsed = parseNumericScore(input.value);
+              if (!gb.scores[stu.id]) gb.scores[stu.id] = {};
+              if (parsed === null) {
+                delete gb.scores[stu.id][col.id];
+              } else {
+                gb.scores[stu.id][col.id] = parsed;
               }
-            }
-          });
+              input.classList.toggle('is-fail', parsed !== null && parsed < 60);
+              updateGradeAveragesInPlace(gb);
+              saveState();
+            });
 
-          td.appendChild(input);
+            input.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                for (let nextRow = rowIdx + 1; nextRow < sortedStudents.length; nextRow++) {
+                  const nextInput = tbody.querySelector(`input[data-row-idx="${nextRow}"][data-col-idx="${colIdx}"]:not(:disabled)`);
+                  if (nextInput) {
+                    nextInput.focus();
+                    nextInput.select();
+                    break;
+                  }
+                }
+              }
+            });
+
+            // 未到考 & 補考按鈕列
+            const btnRow = document.createElement('div');
+            btnRow.className = 'gb-cell-btn-row';
+
+            const absentBtn = document.createElement('button');
+            absentBtn.type = 'button';
+            absentBtn.className = `gb-cell-sub-btn${meta.absent ? ' is-absent-active' : ''}`;
+            absentBtn.textContent = meta.absent ? `未到考` : '未到考';
+            absentBtn.title = meta.absent
+              ? `未到考原因：${meta.absentReason || '未填'}\n點擊修改原因或取消未到考`
+              : '登記未到考並填寫原因';
+            absentBtn.addEventListener('click', () => openGbAbsentModal(stu, col));
+
+            const makeupBtn = document.createElement('button');
+            makeupBtn.type = 'button';
+            makeupBtn.className = `gb-cell-sub-btn${meta.makeupScore !== null ? ' is-makeup-active' : ''}`;
+            makeupBtn.textContent = meta.makeupScore !== null ? `補考 ${meta.makeupScore}` : '補考';
+            makeupBtn.title = meta.makeupScore !== null
+              ? `補考成績：${meta.makeupScore} 分（${buildMakeupOriginLabel(origScore, meta)}）\n點擊修改或清除`
+              : '登記補考成績（保留原成績並以補考計平均）';
+            makeupBtn.addEventListener('click', () => openGbMakeupModal(stu, col));
+
+            btnRow.appendChild(absentBtn);
+            btnRow.appendChild(makeupBtn);
+
+            const noteBtn = document.createElement('button');
+            noteBtn.type = 'button';
+            noteBtn.className = `gb-note-btn${noteText ? ' has-note' : ''}`;
+            noteBtn.textContent = noteText ? `📝 ${noteText}` : '＋ 備註';
+            noteBtn.title = noteText ? `備註：${noteText}\n點擊編輯備註` : '新增此生此科備註';
+            noteBtn.addEventListener('click', () => openGbScoreNoteModal(stu, col));
+
+            editWrap.appendChild(input);
+            editWrap.appendChild(btnRow);
+            editWrap.appendChild(noteBtn);
+            td.appendChild(editWrap);
+          } else {
+            const viewWrap = document.createElement('div');
+            viewWrap.className = 'gb-score-view';
+
+            if (meta.makeupScore !== null) {
+              const valDiv = document.createElement('div');
+              valDiv.className = `gb-score-val${meta.makeupScore < 60 ? ' is-fail' : ''}`;
+              valDiv.textContent = String(meta.makeupScore);
+              viewWrap.appendChild(valDiv);
+
+              const makeupTag = document.createElement('div');
+              makeupTag.className = 'gb-makeup-tag';
+              const origLabel = buildMakeupOriginLabel(origScore, meta);
+              makeupTag.textContent = `補考｜${origLabel}`;
+              makeupTag.title = `補考成績：${meta.makeupScore} 分（${origLabel}）`;
+              viewWrap.appendChild(makeupTag);
+            } else if (meta.absent) {
+              const absBadge = document.createElement('span');
+              absBadge.className = 'gb-absent-badge';
+              absBadge.textContent = '未到考';
+              absBadge.title = meta.absentReason ? `未到考原因：${meta.absentReason}` : '未到考';
+              viewWrap.appendChild(absBadge);
+
+              if (meta.absentReason) {
+                const reasonDiv = document.createElement('div');
+                reasonDiv.className = 'gb-absent-reason';
+                reasonDiv.textContent = meta.absentReason;
+                reasonDiv.title = `未到考原因：${meta.absentReason}`;
+                viewWrap.appendChild(reasonDiv);
+              }
+            } else {
+              const valDiv = document.createElement('div');
+              valDiv.className = `gb-score-val${origScore === null ? ' is-empty' : (origScore < 60 ? ' is-fail' : '')}`;
+              valDiv.textContent = origScore !== null ? String(origScore) : '—';
+              viewWrap.appendChild(valDiv);
+            }
+
+            if (noteText) {
+              const noteDiv = document.createElement('div');
+              noteDiv.className = 'gb-score-note-preview';
+              noteDiv.textContent = noteText;
+              noteDiv.title = `備註：${noteText}`;
+              viewWrap.appendChild(noteDiv);
+            }
+
+            td.appendChild(viewWrap);
+          }
+
           tr.appendChild(td);
         });
 
@@ -5833,6 +6658,7 @@
 
     on('gbClassSelect', 'change', (e) => {
       state.teaching.activeClassId = e.target.value;
+      editingGradeColId = null;
       selectedPlanIds.clear();
       movingPlanId = null;
       saveState();
@@ -5843,6 +6669,7 @@
     document.querySelectorAll('[data-gb-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         currentGbTab = btn.dataset.gbTab;
+        editingGradeColId = null;
         renderGradebook();
       });
     });
@@ -5864,6 +6691,149 @@
     });
 
     on('gbAddColumnBtn', 'click', () => openGbColumnModal(currentGbTab, null));
+
+    // 匯出視窗（自動選取目前所在分頁）
+    on('gbExportBtn', 'click', () => {
+      const cls = getActiveClass();
+      const clsEl = document.getElementById('gbExportClassName');
+      if (clsEl) clsEl.textContent = cls.name;
+      const radio = document.querySelector(`input[name="gbExportScope"][value="${currentGbTab}"]`);
+      if (radio) radio.checked = true;
+      openModal('gbExportModal');
+    });
+
+    on('gbExportExcelBtn', 'click', () => {
+      const checked = document.querySelector('input[name="gbExportScope"]:checked');
+      exportGradebookExcel(checked ? checked.value : currentGbTab);
+    });
+
+    on('gbExportPdfBtn', 'click', () => {
+      const checked = document.querySelector('input[name="gbExportScope"]:checked');
+      exportGradebookPdf(checked ? checked.value : currentGbTab);
+    });
+
+    // 單科考試備註儲存與清除
+    on('gbSaveScoreNoteBtn', 'click', () => {
+      const stuId = document.getElementById('gbScoreNoteStuId').value;
+      const colId = document.getElementById('gbScoreNoteColId').value;
+      const text = document.getElementById('gbScoreNoteInput').value.trim();
+      const gb = ensureClassGradebook(getActiveClass());
+      if (!gb.scoreNotes[stuId]) gb.scoreNotes[stuId] = {};
+      if (text) {
+        gb.scoreNotes[stuId][colId] = text;
+      } else {
+        delete gb.scoreNotes[stuId][colId];
+      }
+      saveState();
+      renderGradebook();
+      closeModal('gbScoreNoteModal');
+      showToast(text ? '已儲存考試備註' : '已清除考試備註');
+    });
+
+    on('gbClearScoreNoteBtn', 'click', () => {
+      const stuId = document.getElementById('gbScoreNoteStuId').value;
+      const colId = document.getElementById('gbScoreNoteColId').value;
+      const gb = ensureClassGradebook(getActiveClass());
+      if (gb.scoreNotes[stuId]) delete gb.scoreNotes[stuId][colId];
+      saveState();
+      renderGradebook();
+      closeModal('gbScoreNoteModal');
+      showToast('已清除考試備註');
+    });
+
+    // 未到考登記（必填原因）與取消
+    const saveAbsentRecord = () => {
+      const stuId = document.getElementById('gbAbsentStuId').value;
+      const colId = document.getElementById('gbAbsentColId').value;
+      const reasonEl = document.getElementById('gbAbsentReasonInput');
+      const reason = reasonEl.value.trim();
+      if (!reason) {
+        reasonEl.focus();
+        return showToast('請輸入未到考原因');
+      }
+      const gb = ensureClassGradebook(getActiveClass());
+      const curMeta = getScoreMeta(gb, stuId, colId);
+      setScoreMeta(gb, stuId, colId, {
+        absent: true,
+        absentReason: reason,
+        makeupScore: curMeta.makeupScore
+      });
+      saveState();
+      renderGradebook();
+      closeModal('gbAbsentModal');
+      showToast('已登記未到考');
+    };
+
+    on('gbSaveAbsentBtn', 'click', saveAbsentRecord);
+    on('gbAbsentReasonInput', 'keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveAbsentRecord();
+      }
+    });
+
+    on('gbCancelAbsentBtn', 'click', () => {
+      const stuId = document.getElementById('gbAbsentStuId').value;
+      const colId = document.getElementById('gbAbsentColId').value;
+      const gb = ensureClassGradebook(getActiveClass());
+      const curMeta = getScoreMeta(gb, stuId, colId);
+      setScoreMeta(gb, stuId, colId, {
+        absent: false,
+        absentReason: '',
+        makeupScore: curMeta.makeupScore
+      });
+      saveState();
+      renderGradebook();
+      closeModal('gbAbsentModal');
+      showToast('已取消未到考登記');
+    });
+
+    // 補考成績儲存（保留原成績與未到考紀錄）與清除
+    const saveMakeupRecord = () => {
+      const stuId = document.getElementById('gbMakeupStuId').value;
+      const colId = document.getElementById('gbMakeupColId').value;
+      const scoreEl = document.getElementById('gbMakeupScoreInput');
+      const parsed = parseNumericScore(scoreEl.value);
+      if (parsed === null) {
+        scoreEl.focus();
+        return showToast('請輸入有效的補考分數');
+      }
+      const gb = ensureClassGradebook(getActiveClass());
+      const curMeta = getScoreMeta(gb, stuId, colId);
+      setScoreMeta(gb, stuId, colId, {
+        absent: curMeta.absent,
+        absentReason: curMeta.absentReason,
+        makeupScore: parsed
+      });
+      saveState();
+      renderGradebook();
+      closeModal('gbMakeupModal');
+      showToast(`已登記補考成績 ${parsed} 分（已保留原始紀錄）`);
+    };
+
+    on('gbSaveMakeupBtn', 'click', saveMakeupRecord);
+    on('gbMakeupScoreInput', 'keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveMakeupRecord();
+      }
+    });
+
+    on('gbClearMakeupBtn', 'click', () => {
+      const stuId = document.getElementById('gbMakeupStuId').value;
+      const colId = document.getElementById('gbMakeupColId').value;
+      const gb = ensureClassGradebook(getActiveClass());
+      const curMeta = getScoreMeta(gb, stuId, colId);
+      setScoreMeta(gb, stuId, colId, {
+        absent: curMeta.absent,
+        absentReason: curMeta.absentReason,
+        makeupScore: null
+      });
+      saveState();
+      renderGradebook();
+      closeModal('gbMakeupModal');
+      showToast('已清除補考成績，恢復原成績紀錄');
+    });
 
     // 手動輸入／Excel 批量貼上模式切換
     document.querySelectorAll('[data-gb-stu-mode]').forEach(btn => {
@@ -5982,6 +6952,8 @@
 
       gb.students = gb.students.filter(s => s.id !== id);
       delete gb.scores[id];
+      delete gb.scoreNotes[id];
+      delete gb.scoreMeta[id];
       delete gb.submissions[id];
       saveState();
       renderGradebook();
@@ -6012,11 +6984,15 @@
         }
         showToast(`已更新項目「${title}」`);
       } else {
-        list.push({
+        const newCol = {
           id: uid(type === 'grades' ? 'gcol' : 'hcol'),
           title,
           date
-        });
+        };
+        list.push(newCol);
+        if (type === 'grades') {
+          editingGradeColId = newCol.id;
+        }
         showToast(`已新增項目「${title}」`);
       }
 
@@ -6041,6 +7017,13 @@
         Object.keys(gb.scores).forEach(stuId => {
           if (gb.scores[stuId]) delete gb.scores[stuId][editId];
         });
+        Object.keys(gb.scoreNotes).forEach(stuId => {
+          if (gb.scoreNotes[stuId]) delete gb.scoreNotes[stuId][editId];
+        });
+        Object.keys(gb.scoreMeta).forEach(stuId => {
+          if (gb.scoreMeta[stuId]) delete gb.scoreMeta[stuId][editId];
+        });
+        if (editingGradeColId === editId) editingGradeColId = null;
       } else {
         gb.hwColumns = gb.hwColumns.filter(c => c.id !== editId);
         Object.keys(gb.submissions).forEach(stuId => {

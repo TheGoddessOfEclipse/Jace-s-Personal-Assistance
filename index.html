@@ -7,7 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=27" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -1135,6 +1136,7 @@
         </select>
         <button type="button" id="gbOpenStudentModalBtn" class="btn-ghost-sm">＋ 學生名單</button>
         <button type="button" id="gbAddColumnBtn" class="btn-ghost-sm">＋ 新增成績欄</button>
+        <button type="button" id="gbExportBtn" class="btn-ghost-sm">📤 匯出</button>
         <button type="button" id="closeGradebookBtn" class="btn-primary btn-sm">✕ 關閉</button>
       </div>
     </div>
@@ -1142,7 +1144,7 @@
     <div class="overview-body gb-body">
       <div class="gb-summary-bar">
         <span id="gbStatsSummary" class="gb-stats-text"></span>
-        <span class="gb-hint-text">提示：點擊學生姓名可編輯或刪除｜點擊項目表頭可更名或刪除｜成績低於 60 分自動標紅字，按 Enter 跳下一位</span>
+        <span id="gbHintText" class="gb-hint-text">提示：點擊學生姓名可編輯或刪除｜點考試欄位「編輯」即可輸入分數、備註與調整考試資訊</span>
       </div>
       <div id="gbTableContainer" class="gb-table-container"></div>
     </div>
@@ -1290,10 +1292,133 @@
     </div>
   </div>
   
+
+  <!-- ==================== Modal：學生單科考試備註 ==================== -->
+  <div id="gbScoreNoteModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="gbScoreNoteTitle">考試備註</h3>
+        <button type="button" class="modal-close" data-close="gbScoreNoteModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="gbScoreNoteStuId" />
+        <input type="hidden" id="gbScoreNoteColId" />
+        <p id="gbScoreNoteSub" class="hint"></p>
+        <div class="field">
+          <label for="gbScoreNoteInput">備註內容</label>
+          <textarea id="gbScoreNoteInput" rows="3" placeholder="例如：請假補考、粗心扣分提醒、加分原因..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="gbClearScoreNoteBtn" class="btn-ghost">清除備註</button>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="gbScoreNoteModal">取消</button>
+          <button type="button" id="gbSaveScoreNoteBtn" class="btn-primary">儲存備註</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：學生單科未到考登記 ==================== -->
+  <div id="gbAbsentModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="gbAbsentTitle">登記未到考</h3>
+        <button type="button" class="modal-close" data-close="gbAbsentModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="gbAbsentStuId" />
+        <input type="hidden" id="gbAbsentColId" />
+        <p id="gbAbsentSub" class="hint"></p>
+        <div class="field">
+          <label for="gbAbsentReasonInput">未到考原因 *</label>
+          <input type="text" id="gbAbsentReasonInput" placeholder="例如：病假、公假、事假、曠課..." />
+        </div>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="gbCancelAbsentBtn" class="btn-danger hidden">取消未到考</button>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="gbAbsentModal">取消</button>
+          <button type="button" id="gbSaveAbsentBtn" class="btn-primary">確認登記</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：學生單科補考成績 ==================== -->
+  <div id="gbMakeupModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="gbMakeupTitle">登記補考成績</h3>
+        <button type="button" class="modal-close" data-close="gbMakeupModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="gbMakeupStuId" />
+        <input type="hidden" id="gbMakeupColId" />
+        <p id="gbMakeupSub" class="hint"></p>
+        <div id="gbMakeupOrigInfo" class="gb-makeup-orig-box"></div>
+        <div class="field">
+          <label for="gbMakeupScoreInput">補考成績 *</label>
+          <input type="number" id="gbMakeupScoreInput" inputmode="decimal" step="any" min="0" max="100" placeholder="請輸入補考分數（0～100）" />
+        </div>
+        <p class="hint">※ 檢視模式與平均計算將採計補考成績，原始成績／未到考紀錄會繼續保留。</p>
+      </div>
+      <div class="modal-footer space-between">
+        <button type="button" id="gbClearMakeupBtn" class="btn-ghost hidden">清除補考</button>
+        <div class="btn-group">
+          <button type="button" class="btn-ghost" data-close="gbMakeupModal">取消</button>
+          <button type="button" id="gbSaveMakeupBtn" class="btn-primary">儲存補考成績</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：匯出成績／作業紀錄（Excel / PDF） ==================== -->
+  <div id="gbExportModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>匯出成績與作業紀錄</h3>
+        <button type="button" class="modal-close" data-close="gbExportModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field">
+          <label>選擇匯出內容（目前班級：<strong id="gbExportClassName"></strong>）</label>
+          <div class="gb-export-scope-row">
+            <label class="gb-export-radio">
+              <input type="radio" name="gbExportScope" value="grades" checked />
+              <span>平時成績（含備註與平均）</span>
+            </label>
+            <label class="gb-export-radio">
+              <input type="radio" name="gbExportScope" value="homework" />
+              <span>作業繳交紀錄（含未繳原因）</span>
+            </label>
+          </div>
+        </div>
+        <div class="field">
+          <label>選擇匯出格式</label>
+          <div class="gb-export-format-grid">
+            <button type="button" id="gbExportExcelBtn" class="gb-export-card-btn">
+              <span class="gb-export-icon">📊</span>
+              <span class="gb-export-title">匯出 Excel</span>
+              <span class="gb-export-desc">下載 .xlsx 試算表檔案</span>
+            </button>
+            <button type="button" id="gbExportPdfBtn" class="gb-export-card-btn">
+              <span class="gb-export-icon">📄</span>
+              <span class="gb-export-title">匯出 PDF</span>
+              <span class="gb-export-desc">A4 橫式排版（含不及格紅字）</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="gbExportModal">關閉</button>
+      </div>
+    </div>
+  </div>
   <div id="toastContainer" class="toast-container"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=39"></script>
+  <script src="script.js?v=41"></script>
 </body>
 </html>

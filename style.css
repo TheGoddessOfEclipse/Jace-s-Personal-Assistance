@@ -5338,3 +5338,330 @@ input[type="date"] {
     width: 100%;
   }
 }
+
+/* ==================== 成績管理：考試編輯模式、單科備註與匯出視窗 ==================== */
+.gb-col-head-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 108px;
+}
+
+.gb-col-head-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.3;
+}
+
+.gb-col-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gb-col-mini-btn {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: 99px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.gb-col-mini-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gb-col-mini-btn.is-done-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.gb-col-mini-btn.is-done-btn:hover {
+  background: var(--accent-hover);
+  color: #FFFFFF;
+}
+
+/* 正在編輯中的考試欄視覺標記 */
+.gb-table thead th.is-editing-col {
+  background: #E7EFE6 !important;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.gb-table tbody td.is-editing-col {
+  background: #FAFDF9 !important;
+}
+
+/* 檢視模式：純分數＋備註預覽（無拉把與輸入框） */
+.gb-score-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 2px 4px;
+}
+
+.gb-score-val {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+
+.gb-score-val.is-empty {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.gb-score-val.is-fail {
+  color: #C0392B;
+  font-weight: 700;
+}
+
+.gb-score-note-preview {
+  max-width: 132px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-secondary);
+  background: #F4F0E8;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 編輯模式：分數輸入（保留上下拉把）＋ 單科備註按鈕 */
+.gb-score-cell.is-editing-col {
+  min-width: 144px;
+  padding: 5px 7px !important;
+}
+
+.gb-score-edit-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.gb-score-edit-wrap .gb-score-input {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  padding: 5px 6px;
+}
+
+.gb-note-btn {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.gb-note-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gb-note-btn.has-note {
+  border-style: solid;
+  border-color: #CBBBA4;
+  background: #FBF6ED;
+  color: #6E583D;
+  font-weight: 500;
+}
+
+/* 匯出設定彈窗 */
+.gb-export-scope-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gb-export-radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  font-size: 13.5px;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.gb-export-radio input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.gb-export-format-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.gb-export-card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
+}
+
+.gb-export-card-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.gb-export-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.gb-export-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gb-export-desc {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* ==================== 成績管理：未到考與補考功能樣式 ==================== */
+.gb-score-cell.is-editing-col {
+  min-width: 162px;
+  padding: 6px 7px !important;
+}
+
+.gb-score-edit-wrap .gb-score-input:disabled {
+  background: #F4F1EC;
+  color: var(--ink-muted);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.gb-cell-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+.gb-cell-sub-btn {
+  border: 1px dashed var(--border-strong);
+  background: #FFFFFF;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 3px 5px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.gb-cell-sub-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gb-cell-sub-btn.is-absent-active {
+  border-style: solid;
+  border-color: #D99B8C;
+  background: #FDEEEB;
+  color: #B4382C;
+  font-weight: 600;
+}
+
+.gb-cell-sub-btn.is-makeup-active {
+  border-style: solid;
+  border-color: #9CB4C9;
+  background: #EBF3FA;
+  color: #2E5A80;
+  font-weight: 600;
+}
+
+.gb-score-edit-wrap .gb-note-btn {
+  max-width: none;
+  width: 100%;
+}
+
+/* 檢視模式：未到考與補考標記 */
+.gb-absent-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #B4382C;
+  background: #FDECEB;
+  border: 1px solid #E5B4AF;
+  border-radius: 99px;
+  padding: 1px 9px;
+  line-height: 1.45;
+}
+
+.gb-absent-reason {
+  max-width: 132px;
+  font-size: 11px;
+  color: #9A4A40;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-makeup-tag {
+  max-width: 136px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #2E5A80;
+  background: #EDF4FA;
+  border: 1px solid #C6D9EA;
+  border-radius: 4px;
+  padding: 1px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-makeup-orig-box {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+}
