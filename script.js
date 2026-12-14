@@ -129,13 +129,13 @@
         gradebookStatuses: [...DEFAULT_SUBMISSION_STATUSES],
         gradebookStatusAlerts: { ...DEFAULT_STATUS_ALERT_MAP },
         types: [
-          { id: 'ttype_progress', name: '進度', color: '#D8E4EE' },
-          { id: 'ttype_hw', name: '作業', color: '#F2E8C6' },
-          { id: 'ttype_review', name: '檢討', color: '#F3DFC8' },
-          { id: 'ttype_exam', name: '考試', color: '#E3DAF0' },
-          { id: 'ttype_practice', name: '練習', color: '#DCE5EA' }
+          { id: 'ttype_progress', name: '進度', color: '#9FC2DB' },
+          { id: 'ttype_hw', name: '作業', color: '#E6C97A' },
+          { id: 'ttype_review', name: '檢討', color: '#E5B280' },
+          { id: 'ttype_exam', name: '考試', color: '#C2ABD9' },
+          { id: 'ttype_practice', name: '練習', color: '#91BFB6' }
         ],
-        noTypeColor: '#DDE6D5',
+        noTypeColor: '#A7C497',
         briefingColor: '#5B6E5C'
       },
       sources: [
@@ -2705,10 +2705,12 @@
     const isMoving = movingPlanId === item.id;
     const hasDesc = !!(item.desc && item.desc.trim());
     const chip = document.createElement('div');
-    chip.className = `plan-chip${isCompleted ? ' completed' : ''}${isMultiSelectMode ? ' multi-selectable' : ''}${isSelected ? ' is-selected' : ''}${isMoving ? ' is-moving' : ''}${hasDesc ? ' has-desc' : ''}`;
+    const inkColor = getContrastColor(item.color);
+    const isDarkChip = inkColor === '#FFFFFF';
+    chip.className = `plan-chip${isCompleted ? ' completed' : ''}${isMultiSelectMode ? ' multi-selectable' : ''}${isSelected ? ' is-selected' : ''}${isMoving ? ' is-moving' : ''}${hasDesc ? ' has-desc' : ''}${isDarkChip ? ' is-dark-chip' : ''}`;
     chip.dataset.itemId = item.id;
     chip.style.backgroundColor = item.color;
-    chip.style.color = getContrastColor(item.color);
+    chip.style.color = inkColor;
 
     const baseTip = isMultiSelectMode
       ? '點擊選取或取消選取此項目'
@@ -3506,11 +3508,13 @@
         itemsWrap.className = 'ov-items';
 
         cellItems.forEach(item => {
+          const inkColor = getContrastColor(item.color);
+          const isDarkChip = inkColor === '#FFFFFF';
           const chip = document.createElement('div');
-          chip.className = `ov-chip${item.completed ? ' is-completed' : ''}`;
+          chip.className = `ov-chip${item.completed ? ' is-completed' : ''}${isDarkChip ? ' is-dark-chip' : ''}`;
           chip.dataset.itemId = item.id;
           chip.style.backgroundColor = item.color;
-          chip.style.color = getContrastColor(item.color);
+          chip.style.color = inkColor;
           chip.title = `${item.name}${item.type ? `（${item.type}）` : ''}${item.desc ? `\n備註：${item.desc}` : ''}\n拖曳或長按可移位｜點擊編輯`;
           chip.innerHTML = `
             <div class="ov-chip-top">
@@ -4019,9 +4023,9 @@
 
   // ==================== 教學進度專用：屬性與調色盤綁定（獨立於任務來源） ====================
   const TEACHING_COLOR_PRESETS = [
-    '#D8E4EE', '#F2E8C6', '#F3DFC8', '#E3DAF0', '#DDE6D5', '#DCE5EA',
-    '#F5D8DC', '#D6EBE6', '#EAE2D6', '#E4E8D1', '#F7E1D3', '#DCE0F2',
-    '#EBD9E8', '#D5E6EC', '#F3E5B8', '#E2DFD9', '#CBE2D6', '#F2D5CE'
+    '#9FC2DB', '#E6C97A', '#E5B280', '#C2ABD9', '#A7C497', '#91BFB6',
+    '#E2A0AD', '#A8B7E0', '#D4B58E', '#BCD08E', '#E4A488', '#CFA2C3',
+    '#5E7A60', '#5F7B94', '#C27A63', '#B57B84', '#7D7299', '#B89254'
   ];
 
   function getTeachingTypes() {

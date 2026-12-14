@@ -6197,3 +6197,22 @@ input[type="date"] {
 #newTeachingTypeColorPresets .swatch {
   box-shadow: inset 0 0 0 1px rgba(51, 48, 46, 0.14);
 }
+/* ==================== 深色教學卡片內部膠囊與圖示反差優化 ==================== */
+.plan-chip.is-dark-chip .chip-type,
+.ov-chip.is-dark-chip .ov-chip-type {
+  background: rgba(0, 0, 0, 0.22);
+  opacity: 0.94;
+}
+
+.plan-chip.is-dark-chip .chip-actions {
+  border-left-color: rgba(255, 255, 255, 0.28);
+}
+
+.plan-chip.is-dark-chip .chip-action-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.plan-chip.is-dark-chip .chip-desc,
+.ov-chip.is-dark-chip .ov-chip-desc {
+  border-top-color: rgba(255, 255, 255, 0.32);
+}
