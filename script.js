@@ -320,7 +320,7 @@
       sourceId: evt.sourceId || (state.sources[0] ? state.sources[0].id : ''),
       date: today,
       endDate: addDays(today, spanDays),
-      remindDate: today,
+      remindDate: addDays(today, -7),
       time: evt.time || '',
       location: evt.location || '',
       note: evt.note || '',
@@ -4317,19 +4317,31 @@
     const eventDateEl = document.getElementById('eventDate');
     const eventEndDateEl = document.getElementById('eventEndDate');
     const eventRemindEl = document.getElementById('eventRemindDate');
+    let isAddRemindManuallySet = false;
+
     if (eventDateEl) eventDateEl.value = today;
     if (eventEndDateEl) {
       eventEndDateEl.value = today;
       eventEndDateEl.min = today;
     }
-    if (eventRemindEl) eventRemindEl.value = today;
+    if (eventRemindEl) {
+      eventRemindEl.value = addDays(today, -7);
+      eventRemindEl.addEventListener('change', () => {
+        isAddRemindManuallySet = true;
+      });
+    }
 
-    if (eventDateEl && eventEndDateEl) {
+    if (eventDateEl) {
       eventDateEl.addEventListener('change', () => {
         const start = eventDateEl.value;
-        eventEndDateEl.min = start || '';
-        if (!eventEndDateEl.value || (start && eventEndDateEl.value < start)) {
-          eventEndDateEl.value = start;
+        if (eventEndDateEl) {
+          eventEndDateEl.min = start || '';
+          if (!eventEndDateEl.value || (start && eventEndDateEl.value < start)) {
+            eventEndDateEl.value = start;
+          }
+        }
+        if (eventRemindEl && start && !isAddRemindManuallySet) {
+          eventRemindEl.value = addDays(start, -7);
         }
       });
     }
@@ -4365,13 +4377,15 @@
         return showToast('結束日期不可早於開始日期');
       }
 
+      const remindDate = (remindEl && remindEl.value) ? remindEl.value : addDays(dateEl.value, -7);
+
       state.events.push({
         id: uid('evt'),
         name,
         sourceId: document.getElementById('eventSource').value || (state.sources[0] ? state.sources[0].id : ''),
         date: dateEl.value,
         endDate,
-        remindDate: remindEl.value || dateEl.value,
+        remindDate,
         time: document.getElementById('eventTime').value.trim(),
         location: document.getElementById('eventLocation').value.trim(),
         note: document.getElementById('eventNote').value.trim(),
@@ -4384,6 +4398,8 @@
       document.getElementById('eventTime').value = '';
       document.getElementById('eventLocation').value = '';
       document.getElementById('eventNote').value = '';
+      isAddRemindManuallySet = false;
+      if (remindEl) remindEl.value = addDays(dateEl.value, -7);
 
       saveState();
       renderEvents();
@@ -4472,12 +4488,13 @@
       const dateEl = document.getElementById('eventDate');
       const endDateEl = document.getElementById('eventEndDate');
       const remindEl = document.getElementById('eventRemindDate');
+      isAddRemindManuallySet = false;
       if (dateEl) dateEl.value = targetDate;
       if (endDateEl) {
         endDateEl.min = targetDate;
         endDateEl.value = targetDate;
       }
-      if (remindEl) remindEl.value = targetDate;
+      if (remindEl) remindEl.value = addDays(targetDate, -7);
       openModal('addEventModal');
       setTimeout(() => {
         const nameEl = document.getElementById('eventName');
