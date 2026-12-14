@@ -28,7 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -178,6 +178,17 @@
     return Math.round((b - a) / (1000 * 60 * 60 * 24));
   }
 
+  function getEventEndDate(evt) {
+    if (!evt || !evt.date) return '';
+    return (evt.endDate && evt.endDate >= evt.date) ? evt.endDate : evt.date;
+  }
+
+  function formatEventDateRange(evt) {
+    if (!evt || !evt.date) return '';
+    const end = getEventEndDate(evt);
+    return end > evt.date ? `${evt.date} ～ ${end}` : evt.date;
+  }
+
   const WEEKDAY_NAMES = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
   const WEEKDAY_SHORT = ['', '一', '二', '三', '四', '五', '六', '日'];
 
@@ -302,11 +313,13 @@
   function duplicateEventItem(evt) {
     if (!evt) return;
     const today = getTodayStr();
+    const spanDays = Math.max(0, diffDays(evt.date, getEventEndDate(evt)));
     const newEvt = {
       id: uid('evt'),
       name: evt.name,
       sourceId: evt.sourceId || (state.sources[0] ? state.sources[0].id : ''),
       date: today,
+      endDate: addDays(today, spanDays),
       remindDate: today,
       time: evt.time || '',
       location: evt.location || '',
@@ -415,6 +428,7 @@
     const todos = toArray(parsed.todos).map(t => ({
       id: t.id || uid('todo'),
       date: t.date || getTodayStr(),
+      remindDate: t.remindDate || '',
       title: t.title || '',
       sourceId: t.sourceId || sources[0].id,
       content: t.content || '',
@@ -430,12 +444,14 @@
       name: e.name || '',
       sourceId: e.sourceId || sources[0].id,
       date: e.date || getTodayStr(),
+      endDate: (e.endDate && e.endDate >= (e.date || getTodayStr())) ? e.endDate : (e.date || getTodayStr()),
       remindDate: e.remindDate || e.date || getTodayStr(),
       time: e.time || '',
       location: e.location || '',
       note: e.note || '',
       archived: !!e.archived,
       archivedAt: e.archivedAt || null,
+      dismissedDate: e.dismissedDate || null,
       snoozeUntil: e.snoozeUntil || null
     }));
 
@@ -471,6 +487,10 @@
       if (evt.snoozeUntil && today >= evt.snoozeUntil) {
         evt.snoozeUntil = null;
         changed = true;
+      }
+      if (evt.dismissedDate && evt.dismissedDate < today) {
+      evt.dismissedDate = null;
+      changed = true;
       }
     });
     if (targetState.teaching && Array.isArray(targetState.teaching.classes)) {
@@ -1108,19 +1128,7 @@
       showToast(`已標記「${item.name}」為完成`);
     });
 
-    // ---------- 待辦處理詢問視窗 ----------
-    on('resolveTodayDoneBtn', 'click', () => {
-      const id = document.getElementById('resolveTodoId').value;
-      const todo = state.todos.find(t => t.id === id);
-      if (!todo) return;
-      todo.status = 'today_done';
-      todo.todayDoneDate = getTodayStr();
-      saveState();
-      closeModal('todoResolveModal');
-      renderAll();
-      showToast(`「${todo.title}」已標記今日進度完成，明日將繼續提醒`);
-    });
-
+    // ---------- 待辦處理詢問視窗（3 選項） ----------
     on('resolveCompleteBtn', 'click', () => {
       const id = document.getElementById('resolveTodoId').value;
       const todo = state.todos.find(t => t.id === id);
@@ -1134,28 +1142,61 @@
       showToast(`「${todo.title}」已完成並移入歷史備查`);
     });
 
-    // ---------- 非當天活動提醒處理視窗 ----------
-    on('resolveEventUntilDayBtn', 'click', () => {
-      const id = document.getElementById('resolveEventId').value;
-      const evt = state.events.find(e => e.id === id);
-      if (!evt) return;
-      evt.snoozeUntil = evt.date;
+    on('resolveTodayDoneBtn', 'click', () => {
+      const id = document.getElementById('resolveTodoId').value;
+      const todo = state.todos.find(t => t.id === id);
+      if (!todo) return;
+      todo.status = 'today_done';
+      todo.todayDoneDate = getTodayStr();
       saveState();
-      closeModal('eventResolveModal');
+      closeModal('todoResolveModal');
       renderAll();
-      showToast(`「${evt.name}」至活動前一天不再提醒，將於 ${evt.date} 當天恢復顯示`);
+      showToast(`「${todo.title}」今日不再顯示，明日將自動恢復提醒`);
     });
 
-    on('resolveEventDayBeforeBtn', 'click', () => {
+    on('resolveTodoCustomBtn', 'click', () => {
+      const id = document.getElementById('resolveTodoId').value;
+      const todo = state.todos.find(t => t.id === id);
+      if (!todo) return;
+      const picked = document.getElementById('resolveTodoCustomDate').value;
+      const today = getTodayStr();
+      if (!picked || picked <= today) {
+        return showToast('請選擇明天之後的日期');
+      }
+      todo.remindDate = picked;
+      todo.status = 'not_started';
+      todo.todayDoneDate = null;
+      saveState();
+      closeModal('todoResolveModal');
+      renderAll();
+      showToast(`已將「${todo.title}」的提醒日期設為 ${picked}，屆時將於首頁顯示`);
+    });
+
+    // ---------- 活動提醒處理視窗（3 選項，與活動提醒日期共用） ----------
+    on('resolveEventArchiveBtn', 'click', () => {
       const id = document.getElementById('resolveEventId').value;
       const evt = state.events.find(e => e.id === id);
       if (!evt) return;
-      const dayBefore = addDays(evt.date, -1);
-      evt.snoozeUntil = dayBefore;
+      evt.archived = true;
+      evt.archivedAt = getTodayStr();
+      evt.snoozeUntil = null;
+      evt.dismissedDate = null;
       saveState();
       closeModal('eventResolveModal');
       renderAll();
-      showToast(`「${evt.name}」已暫停提醒，將於活動前一天（${dayBefore}）恢復顯示`);
+      showToast(`活動「${evt.name}」已完成並納入歷史備查`);
+    });
+
+    on('resolveEventKeepBtn', 'click', () => {
+      const id = document.getElementById('resolveEventId').value;
+      const evt = state.events.find(e => e.id === id);
+      if (!evt) return;
+      evt.dismissedDate = getTodayStr();
+      evt.snoozeUntil = null;
+      saveState();
+      closeModal('eventResolveModal');
+      renderAll();
+      showToast(`「${evt.name}」今日不再顯示，明日將自動恢復提醒`);
     });
 
     on('resolveEventCustomBtn', 'click', () => {
@@ -1167,36 +1208,13 @@
       if (!picked || picked <= today) {
         return showToast('請選擇明天之後的日期');
       }
-      evt.snoozeUntil = picked;
-      saveState();
-      closeModal('eventResolveModal');
-      renderAll();
-      showToast(`「${evt.name}」於 ${picked} 前不再提醒，將於該日恢復顯示`);
-    });
-
-    on('resolveEventKeepBtn', 'click', () => {
-      const id = document.getElementById('resolveEventId').value;
-      const evt = state.events.find(e => e.id === id);
-      if (!evt) return;
-      const tomorrow = addDays(getTodayStr(), 1);
-      evt.snoozeUntil = tomorrow;
-      saveState();
-      closeModal('eventResolveModal');
-      renderAll();
-      showToast(`「${evt.name}」今日不再提醒，明日（${tomorrow}）起將持續提醒`);
-    });
-
-    on('resolveEventArchiveBtn', 'click', () => {
-      const id = document.getElementById('resolveEventId').value;
-      const evt = state.events.find(e => e.id === id);
-      if (!evt) return;
-      evt.archived = true;
-      evt.archivedAt = getTodayStr();
+      evt.remindDate = picked;
       evt.snoozeUntil = null;
+      evt.dismissedDate = null;
       saveState();
       closeModal('eventResolveModal');
       renderAll();
-      showToast(`活動「${evt.name}」已撤除並納入歷史備查`);
+      showToast(`已將「${evt.name}」的提醒日期設為 ${picked}，屆時將於首頁顯示`);
     });
   }
 
@@ -1218,8 +1236,15 @@
   }
 
   function openTodoResolveModal(todo) {
+    const today = getTodayStr();
+    const tomorrow = addDays(today, 1);
     document.getElementById('resolveTodoId').value = todo.id;
     document.getElementById('resolveTodoTitleDisplay').textContent = todo.title;
+    const dateInput = document.getElementById('resolveTodoCustomDate');
+    if (dateInput) {
+      dateInput.min = tomorrow;
+      dateInput.value = (todo.remindDate && todo.remindDate > today) ? todo.remindDate : tomorrow;
+    }
     openModal('todoResolveModal');
   }
 
@@ -1229,26 +1254,16 @@
 
     const today = getTodayStr();
     const tomorrow = addDays(today, 1);
-    const dayBefore = addDays(evt.date, -1);
-    const daysLeft = diffDays(today, evt.date);
 
     document.getElementById('resolveEventId').value = evt.id;
     document.getElementById('resolveEventTitleDisplay').textContent = evt.name;
-    document.getElementById('resolveEventDateDisplay').textContent = evt.date;
-    document.getElementById('resolveEventUntilDayDate').textContent = evt.date;
-
-    const dayBeforeBtn = document.getElementById('resolveEventDayBeforeBtn');
-    if (daysLeft >= 2) {
-      document.getElementById('resolveEventDayBeforeDate').textContent = dayBefore;
-      dayBeforeBtn.classList.remove('hidden');
-    } else {
-      dayBeforeBtn.classList.add('hidden');
-    }
+    document.getElementById('resolveEventDateDisplay').textContent = formatEventDateRange(evt);
 
     const customDateInput = document.getElementById('resolveEventCustomDate');
-    customDateInput.min = tomorrow;
-    customDateInput.max = evt.date;
-    customDateInput.value = tomorrow <= evt.date ? tomorrow : evt.date;
+    if (customDateInput) {
+      customDateInput.min = tomorrow;
+      customDateInput.value = (evt.remindDate && evt.remindDate > today) ? evt.remindDate : tomorrow;
+    }
 
     openModal('eventResolveModal');
   }
@@ -1476,19 +1491,20 @@
       });
 
     state.events
-      .filter(e => e.archived || e.date < today)
-      .forEach(evt => {
-        const src = getSourceById(evt.sourceId);
-        records.push({
-          platform: 'event',
-          sortDate: evt.archivedAt || evt.date || '0000-00-00',
-          dateLabel: evt.archived
-            ? `活動日：${evt.date}｜已處理歸檔${evt.archivedAt ? `（${evt.archivedAt}）` : ''}`
-            : `活動日：${evt.date}｜已結束`,
-          searchText: `${src.name} ${evt.name} ${evt.location || ''} ${evt.time || ''} ${evt.note || ''}`.toLowerCase(),
-          evt
-        });
+    .filter(e => e.archived || getEventEndDate(e) < today)
+    .forEach(evt => {
+      const src = getSourceById(evt.sourceId);
+      const dateRange = formatEventDateRange(evt);
+      records.push({
+        platform: 'event',
+        sortDate: evt.archivedAt || getEventEndDate(evt) || '0000-00-00',
+        dateLabel: evt.archived
+          ? `活動日：${dateRange}｜已處理歸檔${evt.archivedAt ? `（${evt.archivedAt}）` : ''}`
+          : `活動日：${dateRange}｜已結束`,
+        searchText: `${src.name} ${evt.name} ${evt.location || ''} ${evt.time || ''} ${evt.note || ''}`.toLowerCase(),
+        evt
       });
+    });
 
     records.sort((a, b) => b.sortDate.localeCompare(a.sortDate));
     document.getElementById('briefingHistoryCount').textContent = records.length;
@@ -1583,7 +1599,7 @@
       } else if (rec.platform === 'event') {
         const { evt } = rec;
         const src = getSourceById(evt.sourceId);
-        const canRestore = evt.archived && evt.date >= today;
+        const canRestore = evt.archived && getEventEndDate(evt) >= today;
         const metaParts = [
           evt.time ? `時間：${evt.time}` : '',
           evt.location ? `地點：${evt.location}` : '',
@@ -1614,6 +1630,7 @@
           restoreBtn.addEventListener('click', () => {
             evt.archived = false;
             evt.archivedAt = null;
+            evt.dismissedDate = null;
             evt.snoozeUntil = null;
             saveState();
             renderEvents();
@@ -1757,26 +1774,52 @@
     appendMergedTeachingEntry(todayTeachingGroups, false);
     appendMergedTeachingEntry(nextTeachingGroups, true);
 
-    // 2. 七日內或已到提醒日的活動（排除暫停提醒尚未到期者）
-    const activeWindowEvents = state.events.filter(
-      e => !e.archived && e.date >= today && (diffDays(today, e.date) <= 7 || today >= e.remindDate)
-    );
+    // 2. 已到提醒日的活動（支援跨日活動，嚴格依 remindDate 顯示，排除今日已隱藏者）
+    const activeWindowEvents = state.events.filter(e => {
+      const endDate = getEventEndDate(e);
+      const effectiveRemind = e.remindDate || e.date;
+      return !e.archived && endDate >= today && today >= effectiveRemind;
+    });
 
     const upcoming7Days = activeWindowEvents
-      .filter(e => !e.snoozeUntil || today >= e.snoozeUntil)
+      .filter(e => e.dismissedDate !== today && (!e.snoozeUntil || today >= e.snoozeUntil))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const hiddenSnoozedEventsCount = activeWindowEvents.filter(
-      e => e.snoozeUntil && today < e.snoozeUntil
+      e => e.dismissedDate === today || (e.snoozeUntil && today < e.snoozeUntil)
     ).length;
+
+    const hiddenFutureRemindEventsCount = state.events.filter(e => {
+      const endDate = getEventEndDate(e);
+      const effectiveRemind = e.remindDate || e.date;
+      return !e.archived && endDate >= today && today < effectiveRemind;
+    }).length;
 
     upcoming7Days.forEach(evt => {
       rowCount++;
+      const endDate = getEventEndDate(evt);
+      const totalDays = diffDays(evt.date, endDate) + 1;
+      const isOngoing = today >= evt.date && today <= endDate;
       const daysLeft = diffDays(today, evt.date);
-      const dayText = daysLeft === 0 ? '就是今天' : daysLeft === 1 ? '明天' : `${daysLeft} 天後`;
-      const isUrgent = daysLeft <= 2 || today >= evt.remindDate;
+
+      let dayText = '';
+      if (isOngoing) {
+        if (totalDays > 1) {
+          const curDay = diffDays(evt.date, today) + 1;
+          dayText = `進行中（第 ${curDay}/${totalDays} 天）`;
+        } else {
+          dayText = '就是今天';
+        }
+      } else {
+        dayText = daysLeft === 1 ? '明天' : `${daysLeft} 天後`;
+      }
+
+      const isUrgent = isOngoing || daysLeft <= 2;
+      const dateLabel = totalDays > 1
+        ? `日期：${formatEventDateRange(evt)}（共 ${totalDays} 天）`
+        : `日期：${evt.date}`;
       const metaParts = [
-        `日期：${evt.date}`,
+        dateLabel,
         evt.time ? `時間：${evt.time}` : '',
         evt.location ? `地點：${evt.location}` : '',
         evt.note ? `備註：${evt.note}` : ''
@@ -1802,30 +1845,25 @@
       `;
 
       li.querySelector('input').addEventListener('change', (e) => {
-        if (!e.target.checked) return;
-        if (evt.date > today) {
-          e.target.checked = false;
-          openEventResolveModal(evt);
-          return;
-        }
-        evt.archived = true;
-        evt.archivedAt = getTodayStr();
-        evt.snoozeUntil = null;
-        saveState();
-        renderEvents();
-        renderBriefing();
-        showToast(`活動「${evt.name}」已撤除並納入歷史備查`);
+        e.target.checked = false;
+        openEventResolveModal(evt);
       });
 
       listEl.appendChild(li);
     });
 
-    // 3. 待辦事項（全列，排除今日已標記「今日進度已完成」者）
-    const visibleTodos = state.todos.filter(
-      t => t.status !== 'completed' && !(t.status === 'today_done' && t.todayDoneDate === today)
-    );
+    // 3. 待辦事項（未設定提醒日則立即顯示；有設定提醒日則於該日起顯示；排除今日已隱藏者）
+    const visibleTodos = state.todos.filter(t => {
+      if (t.status === 'completed') return false;
+      if (t.status === 'today_done' && t.todayDoneDate === today) return false;
+      if (t.remindDate && today < t.remindDate) return false;
+      return true;
+    });
     const hiddenTodayDoneCount = state.todos.filter(
       t => t.status === 'today_done' && t.todayDoneDate === today
+    ).length;
+    const hiddenFutureRemindTodosCount = state.todos.filter(
+      t => t.status !== 'completed' && t.remindDate && today < t.remindDate
     ).length;
 
     visibleTodos.forEach(todo => {
@@ -1880,6 +1918,13 @@
     if (hiddenSnoozedEventsCount > 0) {
       hiddenNotes.push(`另有 ${hiddenSnoozedEventsCount} 個活動已暫停首頁提醒（可至「活動提醒平台」檢視或提前恢復）`);
     }
+    if (hiddenFutureRemindEventsCount > 0 || hiddenFutureRemindTodosCount > 0) {
+      const futureParts = [
+        hiddenFutureRemindEventsCount > 0 ? `${hiddenFutureRemindEventsCount} 個活動` : '',
+        hiddenFutureRemindTodosCount > 0 ? `${hiddenFutureRemindTodosCount} 件待辦` : ''
+      ].filter(Boolean);
+      hiddenNotes.push(`另有 ${futureParts.join('、')}尚未到指定提醒日`);
+    }
     if (hiddenNotes.length > 0) {
       footnote.innerHTML = `※ ${escapeHtml(hiddenNotes.join('；'))}。` +
         (hiddenDismissedPlansCount > 0
@@ -1930,10 +1975,15 @@
     });
 
     const eventSummary = upcoming7Days.map(evt => {
-      const daysLeft = diffDays(today, evt.date);
-      const dayText = daysLeft === 0 ? '今天' : daysLeft === 1 ? '明天' : `${daysLeft}天後`;
-      return `[${dayText}・${evt.date}] ${evt.name}${evt.time ? ` 時間:${evt.time}` : ''}${evt.location ? ` 地點:${evt.location}` : ''}${evt.note ? ` 備註:${evt.note}` : ''}`;
-    });
+    const endDate = getEventEndDate(evt);
+    const totalDays = diffDays(evt.date, endDate) + 1;
+    const isOngoing = today >= evt.date && today <= endDate;
+    const daysLeft = diffDays(today, evt.date);
+    const dayText = isOngoing
+      ? (totalDays > 1 ? `進行中第${diffDays(evt.date, today) + 1}/${totalDays}天` : '今天')
+      : (daysLeft === 1 ? '明天' : `${daysLeft}天後`);
+    return `[${dayText}・${formatEventDateRange(evt)}] ${evt.name}${evt.time ? ` 時間:${evt.time}` : ''}${evt.location ? ` 地點:${evt.location}` : ''}${evt.note ? ` 備註:${evt.note}` : ''}`;
+  });
 
     const todoSummary = visibleTodos.map(todo => {
       const src = getSourceById(todo.sourceId);
@@ -3452,6 +3502,28 @@
       }, 60);
     });
 
+    const todoUseRemindEl = document.getElementById('todoUseRemindDate');
+    const todoRemindInputEl = document.getElementById('todoRemindDate');
+    if (todoUseRemindEl && todoRemindInputEl) {
+      todoUseRemindEl.addEventListener('change', () => {
+        todoRemindInputEl.classList.toggle('hidden', !todoUseRemindEl.checked);
+        if (todoUseRemindEl.checked && !todoRemindInputEl.value) {
+          todoRemindInputEl.value = getTodayStr();
+        }
+      });
+    }
+
+    const editTodoUseRemindEl = document.getElementById('editTodoUseRemindDate');
+    const editTodoRemindInputEl = document.getElementById('editTodoRemindDate');
+    if (editTodoUseRemindEl && editTodoRemindInputEl) {
+      editTodoUseRemindEl.addEventListener('change', () => {
+        editTodoRemindInputEl.classList.toggle('hidden', !editTodoUseRemindEl.checked);
+        if (editTodoUseRemindEl.checked && !editTodoRemindInputEl.value) {
+          editTodoRemindInputEl.value = getTodayStr();
+        }
+      });
+    }
+
     on('toggleTodoSearchBtn', 'click', () => {
       const panel = document.getElementById('todoSearchPanel');
       const btn = document.getElementById('toggleTodoSearchBtn');
@@ -3512,6 +3584,9 @@
         sourceId: document.getElementById('todoSource').value,
         content: document.getElementById('todoContent').value.trim(),
         note: document.getElementById('todoNote').value.trim(),
+        remindDate: (document.getElementById('todoUseRemindDate')?.checked && document.getElementById('todoRemindDate')?.value)
+          ? document.getElementById('todoRemindDate').value
+          : '',
         status: 'not_started',
         todayDoneDate: null,
         lastWorkedDate: null,
@@ -3520,6 +3595,11 @@
       titleEl.value = '';
       document.getElementById('todoContent').value = '';
       document.getElementById('todoNote').value = '';
+      if (todoUseRemindEl) todoUseRemindEl.checked = false;
+      if (todoRemindInputEl) {
+        todoRemindInputEl.value = '';
+        todoRemindInputEl.classList.add('hidden');
+      }
       saveState();
       renderTodos();
       renderBriefing();
@@ -3553,6 +3633,9 @@
       todo.title = title;
       todo.content = document.getElementById('editTodoContent').value.trim();
       todo.note = document.getElementById('editTodoNote').value.trim();
+      todo.remindDate = (document.getElementById('editTodoUseRemindDate')?.checked && document.getElementById('editTodoRemindDate')?.value)
+        ? document.getElementById('editTodoRemindDate').value
+        : '';
       saveState();
       renderTodos();
       renderBriefing();
@@ -4055,6 +4138,11 @@
               <div class="card-meta">
                 <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
                 <span class="date-tag">建立日期：${escapeHtml(todo.date)}</span>
+                ${todo.remindDate
+                  ? (todo.remindDate > getTodayStr()
+                    ? `<span class="event-badge snoozed">提醒日：${escapeHtml(todo.remindDate)}</span>`
+                    : `<span class="date-tag">提醒日：${escapeHtml(todo.remindDate)}</span>`)
+                  : ''}
               </div>
               <div class="card-title" style="margin-top:6px;">${escapeHtml(todo.title)}</div>
             </div>
@@ -4211,19 +4299,57 @@
     document.getElementById('editTodoTitle').value = todo.title;
     document.getElementById('editTodoContent').value = todo.content || '';
     document.getElementById('editTodoNote').value = todo.note || '';
+
+    const useEditRemind = document.getElementById('editTodoUseRemindDate');
+    const editRemindEl = document.getElementById('editTodoRemindDate');
+    if (useEditRemind && editRemindEl) {
+      const hasRemind = !!(todo.remindDate && todo.remindDate.trim());
+      useEditRemind.checked = hasRemind;
+      editRemindEl.classList.toggle('hidden', !hasRemind);
+      editRemindEl.value = hasRemind ? todo.remindDate : '';
+    }
+
     openModal('todoEditModal');
   }
 // ==================== 第三部分：活動提醒平台 ====================
   function initEvents() {
     const today = getTodayStr();
     const eventDateEl = document.getElementById('eventDate');
+    const eventEndDateEl = document.getElementById('eventEndDate');
     const eventRemindEl = document.getElementById('eventRemindDate');
     if (eventDateEl) eventDateEl.value = today;
+    if (eventEndDateEl) {
+      eventEndDateEl.value = today;
+      eventEndDateEl.min = today;
+    }
     if (eventRemindEl) eventRemindEl.value = today;
+
+    if (eventDateEl && eventEndDateEl) {
+      eventDateEl.addEventListener('change', () => {
+        const start = eventDateEl.value;
+        eventEndDateEl.min = start || '';
+        if (!eventEndDateEl.value || (start && eventEndDateEl.value < start)) {
+          eventEndDateEl.value = start;
+        }
+      });
+    }
+
+    const editDateEl = document.getElementById('editEventDate');
+    const editEndDateEl = document.getElementById('editEventEndDate');
+    if (editDateEl && editEndDateEl) {
+      editDateEl.addEventListener('change', () => {
+        const start = editDateEl.value;
+        editEndDateEl.min = start || '';
+        if (!editEndDateEl.value || (start && editEndDateEl.value < start)) {
+          editEndDateEl.value = start;
+        }
+      });
+    }
 
     on('addEventBtn', 'click', () => {
       const nameEl = document.getElementById('eventName');
       const dateEl = document.getElementById('eventDate');
+      const endDateEl = document.getElementById('eventEndDate');
       const remindEl = document.getElementById('eventRemindDate');
 
       const name = nameEl.value.trim();
@@ -4231,13 +4357,20 @@
         nameEl.focus();
         return showToast('請輸入活動名稱');
       }
-      if (!dateEl.value) return showToast('請選擇發生日期');
+      if (!dateEl.value) return showToast('請選擇開始日期');
+
+      const endDate = (endDateEl && endDateEl.value) ? endDateEl.value : dateEl.value;
+      if (endDate < dateEl.value) {
+        if (endDateEl) endDateEl.focus();
+        return showToast('結束日期不可早於開始日期');
+      }
 
       state.events.push({
         id: uid('evt'),
         name,
         sourceId: document.getElementById('eventSource').value || (state.sources[0] ? state.sources[0].id : ''),
         date: dateEl.value,
+        endDate,
         remindDate: remindEl.value || dateEl.value,
         time: document.getElementById('eventTime').value.trim(),
         location: document.getElementById('eventLocation').value.trim(),
@@ -4256,7 +4389,7 @@
       renderEvents();
       renderBriefing();
       closeModal('addEventModal');
-      showToast(dateEl.value < getTodayStr() ? '活動日期已過，已自動收錄於歷史備查' : '已加入活動提醒');
+      showToast(endDate < getTodayStr() ? '活動日期已過，已自動收錄於歷史備查' : '已加入活動提醒');
     });
 
     document.querySelectorAll('[data-event-view]').forEach(btn => {
@@ -4279,15 +4412,25 @@
       const name = document.getElementById('editEventName').value.trim();
       if (!name) return showToast('活動名稱不可為空');
 
+      const startDate = document.getElementById('editEventDate').value;
+      if (!startDate) return showToast('請選擇開始日期');
+      const endInput = document.getElementById('editEventEndDate');
+      const endDate = (endInput && endInput.value) ? endInput.value : startDate;
+      if (endDate < startDate) {
+        if (endInput) endInput.focus();
+        return showToast('結束日期不可早於開始日期');
+      }
+
       evt.name = name;
       evt.sourceId = document.getElementById('editEventSource').value || evt.sourceId;
-      evt.date = document.getElementById('editEventDate').value;
-      evt.remindDate = document.getElementById('editEventRemindDate').value || evt.date;
+      evt.date = startDate;
+      evt.endDate = endDate;
+      evt.remindDate = document.getElementById('editEventRemindDate').value || startDate;
       evt.time = document.getElementById('editEventTime').value.trim();
       evt.location = document.getElementById('editEventLocation').value.trim();
       evt.note = document.getElementById('editEventNote').value.trim();
 
-      if (evt.snoozeUntil && evt.snoozeUntil > evt.date) {
+      if (evt.snoozeUntil && evt.snoozeUntil > endDate) {
         evt.snoozeUntil = null;
       }
 
@@ -4327,8 +4470,13 @@
     on('openAddEventModalBtn', 'click', () => {
       const targetDate = calSelectedDate || getTodayStr();
       const dateEl = document.getElementById('eventDate');
+      const endDateEl = document.getElementById('eventEndDate');
       const remindEl = document.getElementById('eventRemindDate');
       if (dateEl) dateEl.value = targetDate;
+      if (endDateEl) {
+        endDateEl.min = targetDate;
+        endDateEl.value = targetDate;
+      }
       if (remindEl) remindEl.value = targetDate;
       openModal('addEventModal');
       setTimeout(() => {
@@ -4345,18 +4493,18 @@
     const keyword = document.getElementById('eventSearchInput').value.trim().toLowerCase();
 
     const upcomingAll = state.events
-      .filter(e => !e.archived && e.date >= today)
+      .filter(e => !e.archived && getEventEndDate(e) >= today)
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const historyAll = state.events
-      .filter(e => e.archived || e.date < today)
-      .sort((a, b) => b.date.localeCompare(a.date));
+      .filter(e => e.archived || getEventEndDate(e) < today)
+      .sort((a, b) => getEventEndDate(b).localeCompare(getEventEndDate(a)));
 
     document.getElementById('eventUpcomingCount').textContent = upcomingAll.length;
     document.getElementById('eventHistoryCount').textContent = historyAll.length;
 
     const hasActiveReminder = upcomingAll.some(
-      e => (!e.snoozeUntil || today >= e.snoozeUntil) && today >= e.remindDate && today <= e.date
+      e => e.dismissedDate !== today && (!e.snoozeUntil || today >= e.snoozeUntil) && today >= e.remindDate && today <= getEventEndDate(e)
     );
     document.getElementById('eventAlertBadge').classList.toggle('hidden', !hasActiveReminder);
 
@@ -4384,25 +4532,39 @@
 
       filtered.forEach(evt => {
         const src = getSourceById(evt.sourceId);
+        const endDate = getEventEndDate(evt);
+        const totalDays = diffDays(evt.date, endDate) + 1;
+        const isOngoing = !isPast && today >= evt.date && today <= endDate;
         const daysLeft = diffDays(today, evt.date);
-        const isSnoozed = !isPast && evt.snoozeUntil && today < evt.snoozeUntil;
+        const isSnoozed = !isPast && (evt.dismissedDate === today || (evt.snoozeUntil && today < evt.snoozeUntil));
         const isReminding = !isPast && !isSnoozed && today >= evt.remindDate;
-        const canUnarchive = isPast && evt.archived && evt.date >= today;
+        const canUnarchive = isPast && evt.archived && endDate >= today;
 
         let badgeHtml = '';
         if (isPast) {
           badgeHtml = evt.archived
             ? `<span class="event-badge past">已處理歸檔${evt.archivedAt ? `（${escapeHtml(evt.archivedAt)}）` : ''}</span>`
             : '<span class="event-badge past">已結束</span>';
-        } else if (daysLeft === 0) {
-          badgeHtml = '<span class="event-badge alert">就是今天</span>';
+        } else if (isOngoing) {
+          if (totalDays > 1) {
+            const curDay = diffDays(evt.date, today) + 1;
+            badgeHtml = `<span class="event-badge alert">進行中｜第 ${curDay}/${totalDays} 天</span>`;
+          } else {
+            badgeHtml = '<span class="event-badge alert">就是今天</span>';
+          }
         } else if (isSnoozed) {
-          badgeHtml = `<span class="event-badge snoozed">首頁暫停至 ${escapeHtml(evt.snoozeUntil)}</span>`;
+          badgeHtml = evt.dismissedDate === today
+            ? '<span class="event-badge snoozed">今日已隱藏（明日恢復）</span>'
+            : `<span class="event-badge snoozed">首頁暫停至 ${escapeHtml(evt.snoozeUntil)}</span>`;
         } else if (isReminding) {
           badgeHtml = `<span class="event-badge alert">提醒中｜倒數 ${daysLeft} 天</span>`;
         } else {
           badgeHtml = `<span class="event-badge normal">距離還有 ${daysLeft} 天</span>`;
         }
+
+        const dateRangeText = totalDays > 1
+          ? `${formatEventDateRange(evt)}（共 ${totalDays} 天）`
+          : evt.date;
 
         const card = document.createElement('article');
         card.className = `event-card${isReminding ? ' reminding' : ''}`;
@@ -4413,8 +4575,8 @@
               <div class="card-meta">
                 <span class="source-badge" style="background:${src.color};color:${getContrastColor(src.color)}">${escapeHtml(src.name)}</span>
                 ${badgeHtml}
-                <span class="date-tag event-remind-meta">提醒日：${escapeHtml(evt.remindDate)}</span>
-                <span class="date-tag mobile-only-event-date">活動日：${escapeHtml(evt.date)}</span>
+                ${evt.remindDate ? `<span class="date-tag event-remind-meta">提醒日：${escapeHtml(evt.remindDate)}</span>` : ''}
+                <span class="date-tag mobile-only-event-date">活動日：${escapeHtml(dateRangeText)}</span>
               </div>
               <div class="card-title" style="margin-top:6px;">${escapeHtml(evt.name)}</div>
             </div>
@@ -4435,7 +4597,7 @@
             </button>
             <div class="mobile-details-content">
               <div class="event-details-grid">
-                <div class="event-detail-item mobile-hide-detail"><strong>發生日期：</strong>${escapeHtml(evt.date)}</div>
+                <div class="event-detail-item mobile-hide-detail"><strong>活動日期：</strong>${escapeHtml(dateRangeText)}</div>
                 <div class="event-detail-item mobile-only-detail"><strong>提醒日期：</strong>${escapeHtml(evt.remindDate)}</div>
                 <div class="event-detail-item"><strong>活動時間：</strong>${escapeHtml(evt.time || '未填寫')}</div>
                 <div class="event-detail-item"><strong>活動地點：</strong>${escapeHtml(evt.location || '未填寫')}</div>
@@ -4447,6 +4609,7 @@
 
         const unsnoozeEvent = () => {
           evt.snoozeUntil = null;
+          evt.dismissedDate = null;
           saveState();
           renderEvents();
           renderBriefing();
@@ -4466,6 +4629,7 @@
         const unarchiveEvent = () => {
           evt.archived = false;
           evt.archivedAt = null;
+          evt.dismissedDate = null;
           evt.snoozeUntil = null;
           saveState();
           renderEvents();
@@ -4532,11 +4696,17 @@
 
     const eventMap = {};
     state.events.forEach(evt => {
-      if (!eventMap[evt.date]) eventMap[evt.date] = { upcoming: 0, past: 0 };
-      if (!evt.archived && evt.date >= today) {
-        eventMap[evt.date].upcoming += 1;
-      } else {
-        eventMap[evt.date].past += 1;
+      const endDate = getEventEndDate(evt);
+      const isUpcoming = !evt.archived && endDate >= today;
+      const totalDays = Math.min(365, Math.max(0, diffDays(evt.date, endDate)));
+      for (let i = 0; i <= totalDays; i++) {
+        const dStr = addDays(evt.date, i);
+        if (!eventMap[dStr]) eventMap[dStr] = { upcoming: 0, past: 0 };
+        if (isUpcoming) {
+          eventMap[dStr].upcoming += 1;
+        } else {
+          eventMap[dStr].past += 1;
+        }
       }
     });
 
@@ -4594,7 +4764,9 @@
     const wd = weekdays[new Date(y, m - 1, d).getDay()];
     dateLabel.textContent = `${calSelectedDate}（週${wd}）`;
 
-    const dayEvents = state.events.filter(e => e.date === calSelectedDate);
+    const dayEvents = state.events.filter(
+      e => calSelectedDate >= e.date && calSelectedDate <= getEventEndDate(e)
+    );
     detailList.innerHTML = '';
 
     if (dayEvents.length === 0) {
@@ -4604,15 +4776,22 @@
 
     dayEvents.forEach(evt => {
       const src = getSourceById(evt.sourceId);
-      const isPast = evt.archived || evt.date < today;
+      const endDate = getEventEndDate(evt);
+      const totalDays = diffDays(evt.date, endDate) + 1;
+      const isPast = evt.archived || endDate < today;
       const item = document.createElement('div');
       item.className = `cal-detail-item${isPast ? ' is-past' : ''}`;
       item.style.borderLeftColor = src.color;
 
+      const dayProgress = totalDays > 1
+        ? `（第 ${diffDays(evt.date, calSelectedDate) + 1}/${totalDays} 天）`
+        : '';
+
       const metaParts = [
+        totalDays > 1 ? `期間：${formatEventDateRange(evt)}${dayProgress}` : '',
         evt.time ? `時間：${evt.time}` : '時間：未填寫',
         evt.location ? `地點：${evt.location}` : '地點：未填寫'
-      ];
+      ].filter(Boolean);
 
       item.innerHTML = `
         <div class="cal-detail-top">
@@ -4633,10 +4812,16 @@
   }
 
   function openEventEditModal(evt) {
+    const endDate = getEventEndDate(evt);
     document.getElementById('editEventId').value = evt.id;
     document.getElementById('editEventName').value = evt.name;
     setSourcePickerValue('editEventSource', evt.sourceId);
     document.getElementById('editEventDate').value = evt.date;
+    const editEndEl = document.getElementById('editEventEndDate');
+    if (editEndEl) {
+      editEndEl.min = evt.date;
+      editEndEl.value = endDate;
+    }
     document.getElementById('editEventRemindDate').value = evt.remindDate;
     document.getElementById('editEventTime').value = evt.time || '';
     document.getElementById('editEventLocation').value = evt.location || '';

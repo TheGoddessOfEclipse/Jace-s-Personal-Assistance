@@ -6064,3 +6064,38 @@ input[type="date"] {
     align-self: flex-end;
   }
 }
+
+/* ==================== 活動提醒平台：跨日活動起訖日期排版 ==================== */
+.event-date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .event-date-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* ==================== 統一提醒處理視窗與待辦提醒日期樣式 ==================== */
+.resolve-custom-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+}
+
+.resolve-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.resolve-custom-row input[type="date"] {
+  flex: 1;
+  min-width: 0;
+}

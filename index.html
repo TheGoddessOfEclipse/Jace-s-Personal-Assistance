@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="style.css?v=32" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -528,6 +528,13 @@
           <label for="editTodoNote">備註</label>
           <textarea id="editTodoNote" rows="2"></textarea>
         </div>
+        <div class="field">
+          <label class="checkbox-field" style="margin-bottom:4px;">
+            <input type="checkbox" id="editTodoUseRemindDate" />
+            <span>設定提醒日期（未勾選則立即顯示於首頁）</span>
+          </label>
+          <input type="date" id="editTodoRemindDate" class="hidden" />
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-ghost" data-close="todoEditModal">取消</button>
@@ -555,10 +562,16 @@
           </div>
         </div>
         <div class="field-row">
+          <div class="event-date-grid">
           <div class="field">
-            <label for="editEventDate">發生日期</label>
+            <label for="editEventDate">開始日期 *</label>
             <input type="date" id="editEventDate" />
           </div>
+          <div class="field">
+            <label for="editEventEndDate">結束日期</label>
+            <input type="date" id="editEventEndDate" />
+          </div>
+        </div>
           <div class="field">
             <label for="editEventRemindDate">提醒日期</label>
             <input type="date" id="editEventRemindDate" />
@@ -617,21 +630,30 @@
   <div id="todoResolveModal" class="modal-backdrop hidden">
     <div class="modal-card modal-sm">
       <div class="modal-header">
-        <h3>確認待辦處理進度</h3>
+        <h3>設定待辦提醒方式</h3>
         <button type="button" class="modal-close" data-close="todoResolveModal">&times;</button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body form-stack">
         <input type="hidden" id="resolveTodoId" />
-        <p class="resolve-question">請問「<strong id="resolveTodoTitleDisplay"></strong>」目前的完成狀態是？</p>
-        <div class="resolve-options">
-          <button type="button" id="resolveTodayDoneBtn" class="resolve-option-btn">
-            <span class="resolve-opt-title">今日進度已完成</span>
-            <span class="resolve-opt-desc">今日不再於 Today's Briefing 顯示，明日會自動恢復提醒。</span>
-          </button>
-          <button type="button" id="resolveCompleteBtn" class="resolve-option-btn primary">
-            <span class="resolve-opt-title">✓ 全部已完成</span>
-            <span class="resolve-opt-desc">此事項已結案，立即撤除並納入歷史備查。</span>
-          </button>
+        <p class="hint">請問「<strong id="resolveTodoTitleDisplay"></strong>」接下來要如何處理？</p>
+
+        <button type="button" id="resolveCompleteBtn" class="resolve-option-btn is-complete">
+          <span class="resolve-opt-title">✓ 完成並歸檔</span>
+          <span class="resolve-opt-desc">此事項已結案，立即撤除並納入歷史備查。</span>
+        </button>
+
+        <button type="button" id="resolveTodayDoneBtn" class="resolve-option-btn">
+          <span class="resolve-opt-title">今日不再顯示</span>
+          <span class="resolve-opt-desc">今日暫時從 Today's Briefing 隱藏，明日會自動恢復提醒。</span>
+        </button>
+
+        <div class="resolve-custom-box">
+          <div class="resolve-opt-title">指定日期後顯示</div>
+          <div class="resolve-opt-desc">選擇要重新出現於 Today's Briefing 的日期（將同步更新提醒日期）：</div>
+          <div class="resolve-custom-row">
+            <input type="date" id="resolveTodoCustomDate" />
+            <button type="button" id="resolveTodoCustomBtn" class="btn-primary btn-sm">套用日期</button>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -646,40 +668,27 @@
         <h3>設定活動提醒方式</h3>
         <button type="button" class="modal-close" data-close="eventResolveModal">&times;</button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body form-stack">
         <input type="hidden" id="resolveEventId" />
-        <p class="resolve-question">
-          「<strong id="resolveEventTitleDisplay"></strong>」（活動日：<span id="resolveEventDateDisplay"></span>）尚未到活動當天，請問接下來要如何提醒？
-        </p>
-        <div class="resolve-options">
-          <button type="button" id="resolveEventUntilDayBtn" class="resolve-option-btn">
-            <span class="resolve-opt-title">至活動前一天都不再提醒</span>
-            <span class="resolve-opt-desc">今日起暫時隱藏，將於活動當天（<span id="resolveEventUntilDayDate"></span>）重新顯示。</span>
-          </button>
+        <p class="hint">「<strong id="resolveEventTitleDisplay"></strong>」（活動日：<span id="resolveEventDateDisplay"></span>）接下來要如何處理？</p>
 
-          <button type="button" id="resolveEventDayBeforeBtn" class="resolve-option-btn">
-            <span class="resolve-opt-title">活動前一天再提醒</span>
-            <span class="resolve-opt-desc">今日起暫時隱藏，將於活動前一天（<span id="resolveEventDayBeforeDate"></span>）重新顯示。</span>
-          </button>
+        <button type="button" id="resolveEventArchiveBtn" class="resolve-option-btn is-complete">
+          <span class="resolve-opt-title">✓ 完成並歸檔</span>
+          <span class="resolve-opt-desc">此活動已結案，立即從清單撤除並納入歷史備查。</span>
+        </button>
 
-          <div class="resolve-custom-box">
-            <span class="resolve-opt-title">指定日期前不再提醒</span>
-            <span class="resolve-opt-desc">選擇下次要恢復出現於 Today's Briefing 的日期：</span>
-            <div class="resolve-custom-row">
-              <input type="date" id="resolveEventCustomDate" />
-              <button type="button" id="resolveEventCustomBtn" class="btn-primary btn-sm">套用日期</button>
-            </div>
+        <button type="button" id="resolveEventKeepBtn" class="resolve-option-btn">
+          <span class="resolve-opt-title">今日不再顯示</span>
+          <span class="resolve-opt-desc">今日暫時從 Today's Briefing 隱藏，明日會自動恢復提醒。</span>
+        </button>
+
+        <div class="resolve-custom-box">
+          <div class="resolve-opt-title">指定日期後顯示</div>
+          <div class="resolve-opt-desc">選擇要重新出現於 Today's Briefing 的日期（將同步更新活動提醒日期）：</div>
+          <div class="resolve-custom-row">
+            <input type="date" id="resolveEventCustomDate" />
+            <button type="button" id="resolveEventCustomBtn" class="btn-primary btn-sm">套用日期</button>
           </div>
-
-          <button type="button" id="resolveEventKeepBtn" class="resolve-option-btn">
-            <span class="resolve-opt-title">今日不再提醒（明日持續提醒）</span>
-            <span class="resolve-opt-desc">今日暫時從 Today's Briefing 隱藏，明日起自動恢復並每日持續提醒。</span>
-          </button>
-
-          <button type="button" id="resolveEventArchiveBtn" class="resolve-option-btn primary">
-            <span class="resolve-opt-title">✓ 已提前完成／直接歸檔歷史</span>
-            <span class="resolve-opt-desc">立即從清單撤除，並納入歷史備查。</span>
-          </button>
         </div>
       </div>
       <div class="modal-footer">
@@ -976,6 +985,13 @@
           <label for="todoNote">備註</label>
           <textarea id="todoNote" rows="2" placeholder="相關聯絡人、文件路徑、截止細節..."></textarea>
         </div>
+        <div class="field">
+          <label class="checkbox-field" style="margin-bottom:4px;">
+            <input type="checkbox" id="todoUseRemindDate" />
+            <span>設定提醒日期（未勾選則立即顯示於首頁）</span>
+          </label>
+          <input type="date" id="todoRemindDate" class="hidden" />
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-ghost" data-close="addTodoModal">取消</button>
@@ -1003,10 +1019,16 @@
           </div>
         </div>
         <div class="field-row">
+          <div class="event-date-grid">
           <div class="field">
-            <label for="eventDate">發生日期 *</label>
+            <label for="eventDate">開始日期 *</label>
             <input type="date" id="eventDate" />
           </div>
+          <div class="field">
+            <label for="eventEndDate">結束日期（單日同開始日）</label>
+            <input type="date" id="eventEndDate" />
+          </div>
+        </div>
           <div class="field">
             <label for="eventRemindDate">提醒日期 *</label>
             <input type="date" id="eventRemindDate" />
@@ -1467,6 +1489,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=45"></script>
+  <script src="script.js?v=47"></script>
 </body>
 </html>
