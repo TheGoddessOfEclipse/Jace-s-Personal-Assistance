@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=32" />
+  <link rel="stylesheet" href="style.css?v=33" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -159,6 +159,7 @@
           <button type="button" id="openScheduleConfigBtn" class="btn-ghost">課表設定</button>
           <button type="button" id="openAddPlanBtn" class="btn-primary">＋ 新增進度</button>
           <button type="button" id="openGradebookBtn" class="btn-ghost" title="管理平時成績與作業繳交紀錄">📊 成績管理</button>
+          <button type="button" id="openTeachingTypesBtn" class="btn-ghost">🎨 屬性調色盤</button>
           <button type="button" id="openTeachingColorBtn" class="btn-ghost teaching-color-trigger-btn" title="設定教學進度在首頁的統一標籤顏色">
             <span id="teachingColorDot" class="source-picker-dot"></span>
             <span>首頁標籤色</span>
@@ -292,7 +293,10 @@
           <div class="cal-detail-pane">
             <div class="cal-detail-head">
               <span id="calSelectedDateLabel" class="cal-selected-date"></span>
-              <button type="button" id="openAddEventModalBtn" class="btn-primary btn-sm">＋ 新增活動提醒</button>
+              <div class="btn-group">
+                <button type="button" id="openEventSourceModalBtn" class="btn-ghost-sm">⚙ 管理來源</button>
+                <button type="button" id="openAddEventModalBtn" class="btn-primary btn-sm">＋ 新增活動提醒</button>
+              </div>
             </div>
             <div id="calDetailList" class="cal-detail-list"></div>
           </div>
@@ -402,7 +406,7 @@
 
   <!-- ==================== Modals ==================== -->
   <div id="planModal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card modal-allow-dropdown">
       <div class="modal-header">
         <h3>教學事項詳情與編輯</h3>
         <button type="button" class="modal-close" data-close="planModal">&times;</button>
@@ -414,21 +418,12 @@
           <input type="text" id="editPlanName" />
         </div>
         <div class="field">
-          <label for="editPlanType">性質</label>
-          <input type="text" id="editPlanType" />
-        </div>
-        <div class="field">
-          <label>標籤顏色</label>
-          <div class="color-picker-row">
-            <div id="editPlanColorPresets" class="color-swatches">
-              <button type="button" class="swatch" data-color="#DDE6D5" style="background:#DDE6D5" title="鼠尾草綠"></button>
-              <button type="button" class="swatch" data-color="#F2E2CE" style="background:#F2E2CE" title="燕麥奶茶"></button>
-              <button type="button" class="swatch" data-color="#EFD9D6" style="background:#EFD9D6" title="乾燥玫瑰"></button>
-              <button type="button" class="swatch" data-color="#D8E3EA" style="background:#D8E3EA" title="霧霾藍"></button>
-              <button type="button" class="swatch" data-color="#E4DCEB" style="background:#E4DCEB" title="薰衣草灰"></button>
-              <button type="button" class="swatch" data-color="#EFE7C6" style="background:#EFE7C6" title="淡奶油黃"></button>
-            </div>
-            <input type="color" id="editPlanColor" value="#DDE6D5" title="自訂顏色" />
+          <div class="field-label-row">
+            <label>教學屬性（自動套用綁定顏色）</label>
+            <button type="button" id="openTeachingTypesFromEditBtn" class="text-btn">🎨 管理屬性調色盤</button>
+          </div>
+          <div class="source-picker teaching-type-picker" data-teaching-type-picker="editPlanTypeSelect">
+            <input type="hidden" id="editPlanTypeSelect" value="" />
           </div>
         </div>
         <div class="field">
@@ -544,7 +539,7 @@
   </div>
 
   <div id="eventEditModal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card modal-allow-dropdown">
       <div class="modal-header">
         <h3>編輯活動資訊</h3>
         <button type="button" class="modal-close" data-close="eventEditModal">&times;</button>
@@ -561,8 +556,7 @@
             <input type="hidden" id="editEventSource" />
           </div>
         </div>
-        <div class="field-row">
-          <div class="event-date-grid">
+        <div class="event-date-grid">
           <div class="field">
             <label for="editEventDate">開始日期 *</label>
             <input type="date" id="editEventDate" />
@@ -572,10 +566,9 @@
             <input type="date" id="editEventEndDate" />
           </div>
         </div>
-          <div class="field">
-            <label for="editEventRemindDate">提醒日期</label>
-            <input type="date" id="editEventRemindDate" />
-          </div>
+        <div class="field">
+          <label for="editEventRemindDate">提醒日期</label>
+          <input type="date" id="editEventRemindDate" />
         </div>
         <div class="field-row">
           <div class="field">
@@ -913,7 +906,7 @@
 
   <!-- ==================== Modal：新增進度（待排事項） ==================== -->
   <div id="addPlanModal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card modal-allow-dropdown">
       <div class="modal-header">
         <h3>新增進度（加入待排區）</h3>
         <button type="button" class="modal-close" data-close="addPlanModal">&times;</button>
@@ -924,21 +917,12 @@
           <input type="text" id="planName" placeholder="例如：L3 課文導讀、文法小考" />
         </div>
         <div class="field">
-          <label for="planType">性質</label>
-          <input type="text" id="planType" placeholder="例如：課文、文法、聽力、評量" />
-        </div>
-        <div class="field">
-          <label>標籤顏色</label>
-          <div class="color-picker-row">
-            <div id="planColorPresets" class="color-swatches">
-              <button type="button" class="swatch active" data-color="#DDE6D5" style="background:#DDE6D5" title="鼠尾草綠"></button>
-              <button type="button" class="swatch" data-color="#F2E2CE" style="background:#F2E2CE" title="燕麥奶茶"></button>
-              <button type="button" class="swatch" data-color="#EFD9D6" style="background:#EFD9D6" title="乾燥玫瑰"></button>
-              <button type="button" class="swatch" data-color="#D8E3EA" style="background:#D8E3EA" title="霧霾藍"></button>
-              <button type="button" class="swatch" data-color="#E4DCEB" style="background:#E4DCEB" title="薰衣草灰"></button>
-              <button type="button" class="swatch" data-color="#EFE7C6" style="background:#EFE7C6" title="淡奶油黃"></button>
-            </div>
-            <input type="color" id="planColor" value="#DDE6D5" title="自訂顏色" />
+          <div class="field-label-row">
+            <label>教學屬性（自動套用綁定顏色）</label>
+            <button type="button" id="openTeachingTypesFromAddBtn" class="text-btn">🎨 管理屬性調色盤</button>
+          </div>
+          <div class="source-picker teaching-type-picker" data-teaching-type-picker="planTypeSelect">
+            <input type="hidden" id="planTypeSelect" value="" />
           </div>
         </div>
         <div class="field">
@@ -1002,7 +986,7 @@
 
   <!-- ==================== Modal：新增活動提醒 ==================== -->
   <div id="addEventModal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card modal-allow-dropdown">
       <div class="modal-header">
         <h3>新增活動提醒</h3>
         <button type="button" class="modal-close" data-close="addEventModal">&times;</button>
@@ -1018,8 +1002,7 @@
             <input type="hidden" id="eventSource" />
           </div>
         </div>
-        <div class="field-row">
-          <div class="event-date-grid">
+        <div class="event-date-grid">
           <div class="field">
             <label for="eventDate">開始日期 *</label>
             <input type="date" id="eventDate" />
@@ -1029,10 +1012,9 @@
             <input type="date" id="eventEndDate" />
           </div>
         </div>
-          <div class="field">
-            <label for="eventRemindDate">提醒日期 *</label>
-            <input type="date" id="eventRemindDate" />
-          </div>
+        <div class="field">
+          <label for="eventRemindDate">提醒日期 *</label>
+          <input type="date" id="eventRemindDate" />
         </div>
         <div class="field-row">
           <div class="field">
@@ -1485,10 +1467,61 @@
     </div>
   </div>
 
+<!-- ==================== Modal：教學進度屬性與調色盤管理（獨立於任務來源） ==================== -->
+  <div id="teachingTypesModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h3>教學屬性與顏色綁定（教學平台專用）</h3>
+        <button type="button" class="modal-close" data-close="teachingTypesModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <p class="hint">此處設定與「任務來源」完全獨立。調整任一屬性顏色時，所有班級課表與待排區中的該屬性項目會同步更新顏色。</p>
+        <div class="field">
+          <label for="newTeachingTypeName">新增教學屬性</label>
+          <div class="gb-status-add-row">
+            <input type="color" id="newTeachingTypeColor" value="#D8E4EE" title="選擇屬性代表色" style="width:42px;height:36px;padding:2px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:#fff;cursor:pointer;" />
+            <input type="text" id="newTeachingTypeName" placeholder="例如：進度、作業、檢討、考試、練習" />
+            <button type="button" id="addTeachingTypeBtn" class="btn-primary">＋ 新增</button>
+          </div>
+          <div id="newTeachingTypeColorPresets" class="color-swatches" style="margin-top:8px;"></div>
+        </div>
+        <div class="field">
+          <label>現有教學屬性（點擊色塊可開啟調色盤）</label>
+          <div id="teachingTypesManagerList" class="source-manager-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" data-close="teachingTypesModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：調整單一教學屬性顏色 ==================== -->
+  <div id="teachingTypeColorModal" class="modal-backdrop source-color-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="teachingTypeColorModalTitle">調整教學屬性顏色</h3>
+        <button type="button" class="modal-close" data-close="teachingTypeColorModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="teachingTypeColorTargetId" />
+        <p class="hint">點選調色盤色票，將立即套用至所有使用此屬性的課表與待排項目：</p>
+        <div id="teachingTypeColorSwatches" class="source-color-grid"></div>
+        <div class="field" style="margin-top:4px;">
+          <label for="teachingTypeCustomColorInput">或自訂任意顏色</label>
+          <input type="color" id="teachingTypeCustomColorInput" value="#D8E4EE" style="width:100%;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:#fff;cursor:pointer;" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close="teachingTypeColorModal">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=48"></script>
+  <script src="script.js?v=49"></script>
 </body>
 </html>

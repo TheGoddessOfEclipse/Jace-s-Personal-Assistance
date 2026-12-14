@@ -28,7 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 4;
+  const SCHEMA_VERSION = 5;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -128,6 +128,14 @@
         classes: [firstClass],
         gradebookStatuses: [...DEFAULT_SUBMISSION_STATUSES],
         gradebookStatusAlerts: { ...DEFAULT_STATUS_ALERT_MAP },
+        types: [
+          { id: 'ttype_progress', name: '進度', color: '#D8E4EE' },
+          { id: 'ttype_hw', name: '作業', color: '#F2E8C6' },
+          { id: 'ttype_review', name: '檢討', color: '#F3DFC8' },
+          { id: 'ttype_exam', name: '考試', color: '#E3DAF0' },
+          { id: 'ttype_practice', name: '練習', color: '#DCE5EA' }
+        ],
+        noTypeColor: '#DDE6D5',
         briefingColor: '#5B6E5C'
       },
       sources: [
@@ -276,7 +284,7 @@
       id: uid('plan'),
       name: item.name,
       type: item.type || '',
-      color: item.color || '#DDE6D5',
+      color: getBoundColorForTeachingType(item.type, item.color),
       desc: item.desc || '',
       completed: false,
       completedAt: null,
@@ -408,6 +416,63 @@
         teaching.gradebookStatusAlerts[k] = !!v;
       }
     });
+    const rawTypes = parsed.teaching ? toArray(parsed.teaching.types) : [];
+    let inferredNoTypeColor = (parsed.teaching && parsed.teaching.noTypeColor) || '';
+
+    const pickMajorityColor = (freqMap, fallback) => {
+      let bestColor = fallback;
+      let bestCount = -1;
+      freqMap.forEach((cnt, col) => {
+        if (cnt > bestCount) {
+          bestCount = cnt;
+          bestColor = col;
+        }
+      });
+      return bestColor;
+    };
+
+    if (rawTypes.length > 0) {
+      teaching.types = rawTypes
+        .filter(t => t && typeof t.name === 'string' && t.name.trim())
+        .map(t => ({
+          id: t.id || uid('ttype'),
+          name: t.name.trim(),
+          color: t.color || '#D8E4EE'
+        }));
+    } else {
+      // 首次升級：掃描所有班級現有卡片，依各屬性出現次數最多的顏色自動建立綁定表
+      const typeColorCounts = new Map();
+      const noTypeColorCounts = new Map();
+      teaching.classes.forEach(c => {
+        (c.items || []).forEach(it => {
+          const tName = (it.type || '').trim();
+          const col = it.color || '';
+          if (tName) {
+            if (!typeColorCounts.has(tName)) typeColorCounts.set(tName, new Map());
+            if (col) {
+              const m = typeColorCounts.get(tName);
+              m.set(col, (m.get(col) || 0) + 1);
+            }
+          } else if (col) {
+            noTypeColorCounts.set(col, (noTypeColorCounts.get(col) || 0) + 1);
+          }
+        });
+      });
+
+      if (typeColorCounts.size > 0) {
+        teaching.types = Array.from(typeColorCounts.entries()).map(([name, freqMap]) => ({
+          id: uid('ttype'),
+          name,
+          color: pickMajorityColor(freqMap, '#D8E4EE')
+        }));
+      } else {
+        teaching.types = base.teaching.types.map(t => ({ ...t, id: uid('ttype') }));
+      }
+      if (!inferredNoTypeColor && noTypeColorCounts.size > 0) {
+        inferredNoTypeColor = pickMajorityColor(noTypeColorCounts, '#DDE6D5');
+      }
+    }
+    teaching.noTypeColor = inferredNoTypeColor || '#DDE6D5';
     teaching.briefingColor = (parsed.teaching && parsed.teaching.briefingColor) || '#5B6E5C';
 
     const rawModel = (parsed.secretary && parsed.secretary.model) || 'gemini-2.5-flash';
@@ -590,7 +655,7 @@
 
         renderAll();
         setSyncStatus('synced', '☁️ 雲端已同步');
-        if (dailyChanged) pushToCloud();
+        if (dailyChanged || (cloudData._schemaVersion || 1) < SCHEMA_VERSION) pushToCloud();
       },
       (err) => {
         console.error('Firebase 讀取錯誤:', err);
@@ -2243,7 +2308,7 @@
         id: uid('plan'),
         name: item.name,
         type: item.type || '',
-        color: item.color || '#DDE6D5',
+        color: getBoundColorForTeachingType(item.type, item.color),
         desc: item.desc || '',
         completed: false,
         completedAt: null,
@@ -2290,6 +2355,18 @@
     on('openClassSettingsBtn', 'click', () => openModal('classSettingsModal'));
     on('openScheduleConfigBtn', 'click', () => openModal('scheduleConfigModal'));
     on('openTeachingColorBtn', 'click', openTeachingColorModal);
+    on('openTeachingTypesBtn', 'click', () => {
+      renderTeachingTypesManager();
+      openModal('teachingTypesModal');
+    });
+    on('openTeachingTypesFromAddBtn', 'click', () => {
+      renderTeachingTypesManager();
+      openModal('teachingTypesModal');
+    });
+    on('openTeachingTypesFromEditBtn', 'click', () => {
+      renderTeachingTypesManager();
+      openModal('teachingTypesModal');
+    });
     on('openAddPlanBtn', 'click', () => {
       openModal('addPlanModal');
       setTimeout(() => {
@@ -2517,54 +2594,23 @@
       closeModal('scheduleConfigModal');
     });
 
-    // 標籤顏色色票（新增＋編輯）
-    const colorInput = document.getElementById('planColor');
-    document.querySelectorAll('#planColorPresets .swatch').forEach(swatch => {
-      swatch.addEventListener('click', () => {
-        document.querySelectorAll('#planColorPresets .swatch').forEach(s => s.classList.remove('active'));
-        swatch.classList.add('active');
-        if (colorInput) colorInput.value = swatch.dataset.color;
-      });
-    });
-    if (colorInput) {
-      colorInput.addEventListener('input', () => {
-        document.querySelectorAll('#planColorPresets .swatch').forEach(s => s.classList.remove('active'));
-      });
-    }
-
-    const editColorInput = document.getElementById('editPlanColor');
-    document.querySelectorAll('#editPlanColorPresets .swatch').forEach(swatch => {
-      swatch.addEventListener('click', () => {
-        document.querySelectorAll('#editPlanColorPresets .swatch').forEach(s => s.classList.remove('active'));
-        swatch.classList.add('active');
-        if (editColorInput) editColorInput.value = swatch.dataset.color;
-      });
-    });
-    if (editColorInput) {
-      editColorInput.addEventListener('input', () => {
-        const picked = editColorInput.value.toLowerCase();
-        document.querySelectorAll('#editPlanColorPresets .swatch').forEach(s => {
-          s.classList.toggle('active', (s.dataset.color || '').toLowerCase() === picked);
-        });
-      });
-    }
-
-    // 新增與編輯待排事項
+    // 新增與編輯待排事項（屬性與顏色自動綁定）
     on('addPlanItemBtn', 'click', () => {
       const cls = getActiveClass();
       const nameEl = document.getElementById('planName');
-      const typeEl = document.getElementById('planType');
+      const typeSelectEl = document.getElementById('planTypeSelect');
       const descEl = document.getElementById('planDesc');
       const name = nameEl.value.trim();
       if (!name) {
         nameEl.focus();
         return showToast('請輸入待排事項名稱');
       }
+      const resolved = resolveTeachingTypeById(typeSelectEl ? typeSelectEl.value : '');
       cls.items.push({
         id: uid('plan'),
         name,
-        type: typeEl.value.trim(),
-        color: colorInput ? colorInput.value : '#DDE6D5',
+        type: resolved.name,
+        color: resolved.color,
         desc: descEl.value.trim(),
         completed: false,
         completedAt: null,
@@ -2572,7 +2618,6 @@
         location: { type: 'staging' }
       });
       nameEl.value = '';
-      typeEl.value = '';
       descEl.value = '';
       saveState();
       renderTeaching();
@@ -2587,12 +2632,14 @@
       const newName = document.getElementById('editPlanName').value.trim();
       if (!newName) return showToast('名稱不可為空');
 
+      const typeSelectEl = document.getElementById('editPlanTypeSelect');
+      const resolved = resolveTeachingTypeById(typeSelectEl ? typeSelectEl.value : '');
       const isInTable = item.location && item.location.type === 'cell';
       const wasCompleted = item.completed;
       const nowCompleted = isInTable && document.getElementById('editPlanCompleted').checked;
       item.name = newName;
-      item.type = document.getElementById('editPlanType').value.trim();
-      item.color = document.getElementById('editPlanColor').value;
+      item.type = resolved.name;
+      item.color = resolved.color;
       item.desc = document.getElementById('editPlanDesc').value.trim();
       item.completed = nowCompleted;
       if (!wasCompleted && nowCompleted) item.completedAt = getTodayStr();
@@ -2973,11 +3020,7 @@
     const isInTable = item.location && item.location.type === 'cell';
     document.getElementById('editPlanId').value = item.id;
     document.getElementById('editPlanName').value = item.name;
-    document.getElementById('editPlanType').value = item.type || '';
-    document.getElementById('editPlanColor').value = item.color;
-    document.querySelectorAll('#editPlanColorPresets .swatch').forEach(s => {
-      s.classList.toggle('active', (s.dataset.color || '').toLowerCase() === (item.color || '').toLowerCase());
-    });
+    setTeachingTypePickerValue('editPlanTypeSelect', findTeachingTypeIdByName(item.type, item.color));
     document.getElementById('editPlanDesc').value = item.desc || '';
 
     const completedCheckbox = document.getElementById('editPlanCompleted');
@@ -3924,6 +3967,25 @@
     });
 
     menu.appendChild(addRow);
+    const swatchRow = document.createElement('div');
+    swatchRow.className = 'source-picker-swatches';
+    SOURCE_COLOR_PRESETS.forEach(hex => {
+      const sBtn = document.createElement('button');
+      sBtn.type = 'button';
+      sBtn.className = `source-picker-swatch-btn${hex.toLowerCase() === nextColor.toLowerCase() ? ' is-active' : ''}`;
+      sBtn.style.backgroundColor = hex;
+      sBtn.title = `套用預設色 ${hex}`;
+      sBtn.addEventListener('click', () => {
+        colorInput.value = hex;
+        swatchRow.querySelectorAll('.source-picker-swatch-btn').forEach(b => b.classList.remove('is-active'));
+        sBtn.classList.add('is-active');
+      });
+      swatchRow.appendChild(sBtn);
+    });
+    colorInput.addEventListener('input', () => {
+      swatchRow.querySelectorAll('.source-picker-swatch-btn').forEach(b => b.classList.remove('is-active'));
+    });
+    menu.appendChild(swatchRow);
     picker.appendChild(trigger);
     picker.appendChild(menu);
     if (wasOpen) picker.classList.add('is-open');
@@ -3950,6 +4012,469 @@
     on('newSourceColor', 'input', (e) => {
       const picked = (e.target.value || '').toLowerCase();
       document.querySelectorAll('#newSourceColorPresets .swatch').forEach(s => {
+        s.classList.toggle('active', (s.dataset.color || '').toLowerCase() === picked);
+      });
+    });
+  }
+
+  // ==================== 教學進度專用：屬性與調色盤綁定（獨立於任務來源） ====================
+  const TEACHING_COLOR_PRESETS = [
+    '#D8E4EE', '#F2E8C6', '#F3DFC8', '#E3DAF0', '#DDE6D5', '#DCE5EA',
+    '#F5D8DC', '#D6EBE6', '#EAE2D6', '#E4E8D1', '#F7E1D3', '#DCE0F2',
+    '#EBD9E8', '#D5E6EC', '#F3E5B8', '#E2DFD9', '#CBE2D6', '#F2D5CE'
+  ];
+
+  function getTeachingTypes() {
+    if (!Array.isArray(state.teaching.types)) {
+      state.teaching.types = [];
+    }
+    return state.teaching.types;
+  }
+
+  function getNoTypeColor() {
+    return (state.teaching && state.teaching.noTypeColor) || '#DDE6D5';
+  }
+
+  function getBoundColorForTeachingType(typeName = '', fallbackColor = '#DDE6D5') {
+    const clean = (typeName || '').trim();
+    if (!clean) return getNoTypeColor();
+    const found = getTeachingTypes().find(t => t.name === clean);
+    return found ? found.color : (fallbackColor || '#D8E4EE');
+  }
+
+  function findTeachingTypeIdByName(typeName = '', fallbackColor = '') {
+    const clean = (typeName || '').trim();
+    if (!clean) return '__NO_TYPE__';
+    const types = getTeachingTypes();
+    const found = types.find(t => t.name === clean);
+    if (found) return found.id;
+    const created = { id: uid('ttype'), name: clean, color: fallbackColor || '#D8E4EE' };
+    types.push(created);
+    return created.id;
+  }
+
+  function resolveTeachingTypeById(typeId) {
+    if (!typeId || typeId === '__NO_TYPE__') {
+      return { id: '__NO_TYPE__', name: '', color: getNoTypeColor() };
+    }
+    const found = getTeachingTypes().find(t => t.id === typeId);
+    if (!found) {
+      return { id: '__NO_TYPE__', name: '', color: getNoTypeColor() };
+    }
+    return { id: found.id, name: found.name, color: found.color };
+  }
+
+  function applyTeachingTypeColor(typeId, newColor) {
+    if (!newColor) return;
+    if (typeId === '__NO_TYPE__') {
+      state.teaching.noTypeColor = newColor;
+      state.teaching.classes.forEach(cls => {
+        (cls.items || []).forEach(it => {
+          if (!(it.type && it.type.trim())) it.color = newColor;
+        });
+      });
+      saveState();
+      renderAllTeachingTypePickers();
+      renderTeachingTypesManager();
+      renderTeaching();
+      renderBriefing();
+      showToast('已更新「無標籤（收發／一般）」的綁定顏色');
+      return;
+    }
+
+    const t = getTeachingTypes().find(x => x.id === typeId);
+    if (!t) return;
+    t.color = newColor;
+    state.teaching.classes.forEach(cls => {
+      (cls.items || []).forEach(it => {
+        if ((it.type || '').trim() === t.name) it.color = newColor;
+      });
+    });
+    saveState();
+    renderAllTeachingTypePickers();
+    renderTeachingTypesManager();
+    renderTeaching();
+    renderBriefing();
+    showToast(`已更新屬性「${t.name}」的綁定顏色，並同步套用至全部課表項目`);
+  }
+
+  function openTeachingTypeColorModal(typeId) {
+    const isNoType = !typeId || typeId === '__NO_TYPE__';
+    const target = isNoType ? null : getTeachingTypes().find(t => t.id === typeId);
+    if (!isNoType && !target) return;
+
+    const currentColor = isNoType ? getNoTypeColor() : target.color;
+    document.getElementById('teachingTypeColorTargetId').value = isNoType ? '__NO_TYPE__' : target.id;
+    document.getElementById('teachingTypeColorModalTitle').textContent = isNoType
+      ? '調整「無標籤（收發／一般）」顏色'
+      : `調整屬性「${target.name}」顏色`;
+    const customInput = document.getElementById('teachingTypeCustomColorInput');
+    if (customInput) customInput.value = currentColor;
+
+    const swatchesEl = document.getElementById('teachingTypeColorSwatches');
+    if (swatchesEl) {
+      swatchesEl.innerHTML = '';
+      TEACHING_COLOR_PRESETS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `source-color-btn${currentColor.toLowerCase() === hex.toLowerCase() ? ' is-active' : ''}`;
+        btn.style.backgroundColor = hex;
+        btn.title = hex;
+        btn.addEventListener('click', () => {
+          applyTeachingTypeColor(isNoType ? '__NO_TYPE__' : target.id, hex);
+          closeModal('teachingTypeColorModal');
+        });
+        swatchesEl.appendChild(btn);
+      });
+    }
+
+    openModal('teachingTypeColorModal');
+  }
+
+  function setTeachingTypePickerValue(inputId, typeId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const types = getTeachingTypes();
+    const validId = (typeId === '__NO_TYPE__' || types.some(t => t.id === typeId))
+      ? typeId
+      : (types[0] ? types[0].id : '__NO_TYPE__');
+    input.value = validId;
+    const picker = input.closest('[data-teaching-type-picker]');
+    if (picker) renderSingleTeachingTypePicker(picker);
+  }
+
+  function renderSingleTeachingTypePicker(picker) {
+    const inputId = picker.dataset.teachingTypePicker;
+    const hiddenInput = document.getElementById(inputId);
+    if (!hiddenInput) return;
+
+    const wasOpen = picker.classList.contains('is-open');
+    const types = getTeachingTypes();
+    const validId = (hiddenInput.value === '__NO_TYPE__' || types.some(t => t.id === hiddenInput.value))
+      ? hiddenInput.value
+      : (types[0] ? types[0].id : '__NO_TYPE__');
+    hiddenInput.value = validId;
+    const current = resolveTeachingTypeById(validId);
+    const displayLabel = current.name || '無標籤（收發／一般）';
+
+    Array.from(picker.children).forEach(child => {
+      if (child !== hiddenInput) child.remove();
+    });
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'source-picker-trigger';
+    trigger.innerHTML = `
+      <span class="source-picker-current">
+        <span class="source-picker-dot" style="background:${current.color}"></span>
+        <span>${escapeHtml(displayLabel)}</span>
+      </span>
+      <span class="source-picker-caret">▾</span>
+    `;
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !picker.classList.contains('is-open');
+      closeAllSourcePickers(picker);
+      picker.classList.toggle('is-open', willOpen);
+    });
+
+    const menu = document.createElement('div');
+    menu.className = 'source-picker-menu';
+    menu.addEventListener('click', (e) => e.stopPropagation());
+
+    const tip = document.createElement('div');
+    tip.className = 'source-picker-tip';
+    tip.textContent = '點選套用屬性與顏色｜右鍵或長按可調整調色盤';
+    menu.appendChild(tip);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'source-picker-list';
+
+    const allOptions = [
+      ...types.map(t => ({ id: t.id, label: t.name, color: t.color })),
+      { id: '__NO_TYPE__', label: '無標籤（收發／一般）', color: getNoTypeColor() }
+    ];
+
+    allOptions.forEach(itemOpt => {
+      const opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = `source-picker-option${itemOpt.id === validId ? ' is-active' : ''}`;
+      opt.innerHTML = `
+        <span class="source-picker-opt-left">
+          <span class="source-picker-dot" style="background:${itemOpt.color}"></span>
+          <span>${escapeHtml(itemOpt.label)}</span>
+        </span>
+        <span class="source-picker-opt-right">${itemOpt.id === validId ? '✓' : ''}</span>
+      `;
+
+      let longPressTimer = null;
+      let longPressTriggered = false;
+      let startX = 0;
+      let startY = 0;
+
+      opt.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        clearTimeout(longPressTimer);
+        longPressTriggered = true;
+        openTeachingTypeColorModal(itemOpt.id);
+      });
+
+      opt.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        longPressTriggered = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        if (e.pointerType !== 'mouse') {
+          longPressTimer = setTimeout(() => {
+            longPressTriggered = true;
+            if (navigator.vibrate) navigator.vibrate(15);
+            openTeachingTypeColorModal(itemOpt.id);
+          }, 450);
+        }
+      });
+
+      opt.addEventListener('pointermove', (e) => {
+        if (!longPressTimer) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      });
+
+      const cancelLongPress = () => {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      };
+      opt.addEventListener('pointerup', cancelLongPress);
+      opt.addEventListener('pointercancel', cancelLongPress);
+
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (longPressTriggered) {
+          longPressTriggered = false;
+          return;
+        }
+        hiddenInput.value = itemOpt.id;
+        picker.classList.remove('is-open');
+        renderSingleTeachingTypePicker(picker);
+      });
+
+      listEl.appendChild(opt);
+    });
+
+    menu.appendChild(listEl);
+
+    const addRow = document.createElement('div');
+    addRow.className = 'source-picker-add-row';
+    const nextColor = TEACHING_COLOR_PRESETS[types.length % TEACHING_COLOR_PRESETS.length];
+    addRow.innerHTML = `
+      <input type="color" value="${nextColor}" title="選擇新屬性顏色" />
+      <input type="text" placeholder="輸入新教學屬性名稱..." />
+      <button type="button" class="btn-primary">＋</button>
+    `;
+
+    const colorInput = addRow.querySelector('input[type="color"]');
+    const nameInput = addRow.querySelector('input[type="text"]');
+    const addBtn = addRow.querySelector('button');
+
+    const submitNewType = () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        nameInput.focus();
+        return showToast('請輸入屬性名稱');
+      }
+      const existing = getTeachingTypes().find(t => t.name === name);
+      if (existing) {
+        hiddenInput.value = existing.id;
+        picker.classList.remove('is-open');
+        renderSingleTeachingTypePicker(picker);
+        return showToast(`已切換至既有屬性「${name}」`);
+      }
+      const newType = { id: uid('ttype'), name, color: colorInput.value || '#D8E4EE' };
+      getTeachingTypes().push(newType);
+      hiddenInput.value = newType.id;
+      picker.classList.remove('is-open');
+      saveState();
+      renderAllTeachingTypePickers();
+      renderTeachingTypesManager();
+      showToast(`已新增教學屬性「${name}」`);
+    };
+
+    addBtn.addEventListener('click', submitNewType);
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitNewType();
+      }
+    });
+
+    const swatchRow = document.createElement('div');
+    swatchRow.className = 'source-picker-swatches';
+    TEACHING_COLOR_PRESETS.forEach(hex => {
+      const sBtn = document.createElement('button');
+      sBtn.type = 'button';
+      sBtn.className = `source-picker-swatch-btn${hex.toLowerCase() === nextColor.toLowerCase() ? ' is-active' : ''}`;
+      sBtn.style.backgroundColor = hex;
+      sBtn.title = `套用預設色 ${hex}`;
+      sBtn.addEventListener('click', () => {
+        colorInput.value = hex;
+        swatchRow.querySelectorAll('.source-picker-swatch-btn').forEach(b => b.classList.remove('is-active'));
+        sBtn.classList.add('is-active');
+      });
+      swatchRow.appendChild(sBtn);
+    });
+    colorInput.addEventListener('input', () => {
+      swatchRow.querySelectorAll('.source-picker-swatch-btn').forEach(b => b.classList.remove('is-active'));
+    });
+
+    menu.appendChild(addRow);
+    menu.appendChild(swatchRow);
+    picker.appendChild(trigger);
+    picker.appendChild(menu);
+    if (wasOpen) picker.classList.add('is-open');
+  }
+
+  function renderAllTeachingTypePickers() {
+    document.querySelectorAll('[data-teaching-type-picker]').forEach(renderSingleTeachingTypePicker);
+  }
+
+  function renderTeachingTypesManager() {
+    const presetWrap = document.getElementById('newTeachingTypeColorPresets');
+    const newColorInput = document.getElementById('newTeachingTypeColor');
+    if (presetWrap && newColorInput) {
+      const curHex = (newColorInput.value || '#D8E4EE').toLowerCase();
+      presetWrap.innerHTML = '';
+      TEACHING_COLOR_PRESETS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `swatch${hex.toLowerCase() === curHex ? ' active' : ''}`;
+        btn.dataset.color = hex;
+        btn.style.backgroundColor = hex;
+        btn.title = hex;
+        btn.addEventListener('click', () => {
+          newColorInput.value = hex;
+          presetWrap.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+          btn.classList.add('active');
+        });
+        presetWrap.appendChild(btn);
+      });
+    }
+
+    const listEl = document.getElementById('teachingTypesManagerList');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    getTeachingTypes().forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'source-row';
+      row.innerHTML = `
+        <div class="source-row-left">
+          <button type="button" class="source-color-chip-btn" data-ttype-color="${t.id}" title="點擊開啟調色盤">
+            <span style="background:${t.color}"></span>
+          </button>
+          <input type="text" value="${escapeHtml(t.name)}" data-ttype-name="${t.id}" />
+        </div>
+        <button type="button" class="text-btn danger" data-ttype-del="${t.id}">刪除</button>
+      `;
+
+      row.querySelector('[data-ttype-color]').addEventListener('click', () => {
+        openTeachingTypeColorModal(t.id);
+      });
+
+      row.querySelector('[data-ttype-name]').addEventListener('change', (e) => {
+        const nextName = e.target.value.trim();
+        if (!nextName) {
+          e.target.value = t.name;
+          return;
+        }
+        if (nextName !== t.name && getTeachingTypes().some(other => other.id !== t.id && other.name === nextName)) {
+          e.target.value = t.name;
+          return showToast(`已有相同名稱的屬性「${nextName}」`);
+        }
+        const oldName = t.name;
+        t.name = nextName;
+        state.teaching.classes.forEach(cls => {
+          (cls.items || []).forEach(it => {
+            if ((it.type || '').trim() === oldName) it.type = nextName;
+          });
+        });
+        saveState();
+        renderAllTeachingTypePickers();
+        renderTeaching();
+        renderBriefing();
+        showToast(`已更名為「${nextName}」`);
+      });
+
+      row.querySelector('[data-ttype-del]').addEventListener('click', () => {
+        if (!confirm(`確定刪除屬性「${t.name}」嗎？（已排入課表的項目會保留原有文字與顏色）`)) return;
+        state.teaching.types = getTeachingTypes().filter(item => item.id !== t.id);
+        saveState();
+        renderAllTeachingTypePickers();
+        renderTeachingTypesManager();
+      });
+
+      listEl.appendChild(row);
+    });
+
+    // 固定列：無標籤（收發／一般）
+    const noTypeRow = document.createElement('div');
+    noTypeRow.className = 'source-row';
+    noTypeRow.innerHTML = `
+      <div class="source-row-left">
+        <button type="button" class="source-color-chip-btn" data-ttype-color="__NO_TYPE__" title="點擊調整無標籤項目的統一底色">
+          <span style="background:${getNoTypeColor()}"></span>
+        </button>
+        <span style="font-size:13.5px;color:var(--ink-primary);">無標籤（收發／一般）</span>
+      </div>
+      <span class="teaching-type-no-tag-badge">系統預設</span>
+    `;
+    noTypeRow.querySelector('[data-ttype-color]').addEventListener('click', () => {
+      openTeachingTypeColorModal('__NO_TYPE__');
+    });
+    listEl.appendChild(noTypeRow);
+  }
+
+  function initTeachingTypePickers() {
+    const submitModalNewType = () => {
+      const nameEl = document.getElementById('newTeachingTypeName');
+      const colorEl = document.getElementById('newTeachingTypeColor');
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.focus();
+        return showToast('請輸入教學屬性名稱');
+      }
+      if (getTeachingTypes().some(t => t.name === name)) {
+        return showToast(`已有相同名稱的屬性「${name}」`);
+      }
+      getTeachingTypes().push({
+        id: uid('ttype'),
+        name,
+        color: colorEl ? colorEl.value : '#D8E4EE'
+      });
+      nameEl.value = '';
+      saveState();
+      renderAllTeachingTypePickers();
+      renderTeachingTypesManager();
+      showToast(`已新增教學屬性「${name}」`);
+    };
+
+    on('addTeachingTypeBtn', 'click', submitModalNewType);
+    on('newTeachingTypeName', 'keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitModalNewType();
+      }
+    });
+
+    on('teachingTypeCustomColorInput', 'change', (e) => {
+      const targetId = document.getElementById('teachingTypeColorTargetId').value;
+      if (targetId) applyTeachingTypeColor(targetId, e.target.value);
+    });
+
+    on('newTeachingTypeColor', 'input', (e) => {
+      const picked = (e.target.value || '').toLowerCase();
+      document.querySelectorAll('#newTeachingTypeColorPresets .swatch').forEach(s => {
         s.classList.toggle('active', (s.dataset.color || '').toLowerCase() === picked);
       });
     });
@@ -4481,6 +5006,11 @@
       calMonth = now.getMonth();
       calSelectedDate = getTodayStr();
       renderEventCalendar();
+    });
+
+    on('openEventSourceModalBtn', 'click', () => {
+      renderSourceManager();
+      openModal('sourceModal');
     });
 
     on('openAddEventModalBtn', 'click', () => {
@@ -7911,6 +8441,7 @@
 
   function renderAll() {
     safeRun('教學進度平台', renderTeaching);
+    safeRun('教學屬性選擇器', renderAllTeachingTypePickers);
     safeRun('任務來源選項', renderSourceOptions);
     safeRun('待辦事項平台', renderTodos);
     safeRun('活動提醒平台', renderEvents);
@@ -7922,6 +8453,7 @@
   initBriefing();
   initTeaching();
   initSourcePickers();
+  initTeachingTypePickers();
   initTodo();
   initEvents();
   initNotes();

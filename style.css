@@ -6099,3 +6099,101 @@ input[type="date"] {
   flex: 1;
   min-width: 0;
 }
+
+/* ==================== 下拉選單快速新增預設色票列 ＆ 教學屬性綁定標籤 ==================== */
+.source-picker-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 10px 9px;
+  border-top: 1px dashed var(--border);
+  background: #FAF8F4;
+}
+
+.source-picker-swatch-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(51, 48, 46, 0.18);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.source-picker-swatch-btn:hover {
+  transform: scale(1.15);
+}
+
+.source-picker-swatch-btn.is-active {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px var(--ink-primary);
+}
+
+.field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.teaching-type-no-tag-badge {
+  font-size: 11px;
+  color: var(--ink-muted);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 1px 8px;
+}
+
+/* ==================== 健檢補強：下拉防裁切、屬性色塊寬度、歸檔鈕高亮與窄螢幕換行 ==================== */
+/* 1. 防止新增教學屬性的色塊被 flex: 1 拉寬 */
+.gb-status-add-row input[type="color"] {
+  flex: 0 0 42px;
+}
+
+/* 2. 讓含下拉選單的彈窗（教學進度／待辦／活動）下拉清單完整浮出不被裁切 */
+.modal-backdrop {
+  overflow-y: auto;
+}
+
+.modal-card {
+  margin: auto;
+}
+
+.modal-md {
+  max-width: 540px;
+}
+
+.modal-allow-dropdown .modal-body {
+  overflow: visible;
+  max-height: none;
+}
+
+.modal-allow-dropdown .modal-footer {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+/* 3. 補回首頁三選項視窗「完成並歸檔」的綠色高亮樣式 */
+.resolve-option-btn.is-complete {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.resolve-option-btn.is-complete:hover {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.resolve-option-btn.is-complete:hover .resolve-opt-desc {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* 4. 活動日曆當日詳情標題列在窄螢幕自動換行不擠壓 */
+.cal-detail-head {
+  flex-wrap: wrap;
+}
+
+/* 5. 淺色教學屬性色票加上淡外框，避免融進白底 */
+#newTeachingTypeColorPresets .swatch {
+  box-shadow: inset 0 0 0 1px rgba(51, 48, 46, 0.14);
+}
