@@ -28,7 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -49,6 +49,12 @@
   let noteFsActiveId = '';
   let noteFsFontSize = 16;
   const DEFAULT_SUBMISSION_STATUSES = ['已繳交', '未繳交', '須訂正', '已訂正'];
+  const DEFAULT_STATUS_ALERT_MAP = {
+    '已繳交': false,
+    '未繳交': true,
+    '須訂正': true,
+    '已訂正': false
+  };
   let isGradebookOpen = false;
   let currentGbTab = 'grades'; // 'grades' | 'homework'
   let pendingStatusCellTarget = null;
@@ -121,6 +127,7 @@
         activeClassId: firstClass.id,
         classes: [firstClass],
         gradebookStatuses: [...DEFAULT_SUBMISSION_STATUSES],
+        gradebookStatusAlerts: { ...DEFAULT_STATUS_ALERT_MAP },
         briefingColor: '#5B6E5C'
       },
       sources: [
@@ -379,6 +386,15 @@
       ? toArray(parsed.teaching.gradebookStatuses).filter(s => typeof s === 'string' && s.trim())
       : [];
     teaching.gradebookStatuses = rawGbStatuses.length ? rawGbStatuses : [...DEFAULT_SUBMISSION_STATUSES];
+    const rawGbAlerts = (parsed.teaching && parsed.teaching.gradebookStatusAlerts && typeof parsed.teaching.gradebookStatusAlerts === 'object')
+      ? parsed.teaching.gradebookStatusAlerts
+      : {};
+    teaching.gradebookStatusAlerts = { ...DEFAULT_STATUS_ALERT_MAP };
+    Object.entries(rawGbAlerts).forEach(([k, v]) => {
+      if (typeof k === 'string' && k.trim()) {
+        teaching.gradebookStatusAlerts[k] = !!v;
+      }
+    });
     teaching.briefingColor = (parsed.teaching && parsed.teaching.briefingColor) || '#5B6E5C';
 
     const rawModel = (parsed.secretary && parsed.secretary.model) || 'gemini-2.5-flash';
@@ -5136,6 +5152,7 @@
   // ==================== 成績管理系統（教學進度平台附屬） ====================
   let lastGbViewportWidth = window.innerWidth;
   let gbResizeTimer = null;
+  let activeAlertStudentId = null;
 
   function parsePassScore(rawVal) {
     if (rawVal === '' || rawVal === null || rawVal === undefined) return 60;
@@ -5156,8 +5173,24 @@
       scores: {},
       scoreNotes: {},
       scoreMeta: {},
-      submissions: {}
+      submissions: {},
+      mutedGradeAlerts: {},
+      mutedHwAlerts: {}
     };
+  }
+
+  function normalizeMuteMap(rawMap) {
+    const clean = {};
+    if (!rawMap || typeof rawMap !== 'object') return clean;
+    Object.entries(rawMap).forEach(([stuId, colMap]) => {
+      if (!colMap || typeof colMap !== 'object') return;
+      const inner = {};
+      Object.entries(colMap).forEach(([colId, flag]) => {
+        if (flag) inner[colId] = true;
+      });
+      if (Object.keys(inner).length > 0) clean[stuId] = inner;
+    });
+    return clean;
   }
 
   function normalizeGradebook(raw) {
@@ -5251,10 +5284,24 @@
       });
     }
 
+    const mutedGradeAlerts = normalizeMuteMap(raw.mutedGradeAlerts);
+    const mutedHwAlerts = normalizeMuteMap(raw.mutedHwAlerts);
+
     const validSorts = ['seat_asc', 'avg_desc', 'avg_asc'];
     const sortBy = validSorts.includes(raw.sortBy) ? raw.sortBy : 'seat_asc';
 
-    return { sortBy, students, gradeColumns, hwColumns, scores, scoreNotes, scoreMeta, submissions };
+    return {
+      sortBy,
+      students,
+      gradeColumns,
+      hwColumns,
+      scores,
+      scoreNotes,
+      scoreMeta,
+      submissions,
+      mutedGradeAlerts,
+      mutedHwAlerts
+    };
   }
 
   function getSubmissionStatuses() {
@@ -5262,6 +5309,22 @@
       state.teaching.gradebookStatuses = [...DEFAULT_SUBMISSION_STATUSES];
     }
     return state.teaching.gradebookStatuses;
+  }
+
+  function getStatusAlertMap() {
+    if (!state.teaching.gradebookStatusAlerts || typeof state.teaching.gradebookStatusAlerts !== 'object') {
+      state.teaching.gradebookStatusAlerts = { ...DEFAULT_STATUS_ALERT_MAP };
+    }
+    Object.entries(DEFAULT_STATUS_ALERT_MAP).forEach(([k, v]) => {
+      state.teaching.gradebookStatusAlerts[k] = v;
+    });
+    return state.teaching.gradebookStatusAlerts;
+  }
+
+  function isHwStatusRedLight(status) {
+    if (!status) return false;
+    const map = getStatusAlertMap();
+    return !!map[status];
   }
 
   function ensureClassGradebook(cls) {
@@ -5275,8 +5338,29 @@
     if (!cls.gradebook.scoreNotes || typeof cls.gradebook.scoreNotes !== 'object') cls.gradebook.scoreNotes = {};
     if (!cls.gradebook.scoreMeta || typeof cls.gradebook.scoreMeta !== 'object') cls.gradebook.scoreMeta = {};
     if (!cls.gradebook.submissions || typeof cls.gradebook.submissions !== 'object') cls.gradebook.submissions = {};
+    if (!cls.gradebook.mutedGradeAlerts || typeof cls.gradebook.mutedGradeAlerts !== 'object') cls.gradebook.mutedGradeAlerts = {};
+    if (!cls.gradebook.mutedHwAlerts || typeof cls.gradebook.mutedHwAlerts !== 'object') cls.gradebook.mutedHwAlerts = {};
     if (!cls.gradebook.sortBy) cls.gradebook.sortBy = 'seat_asc';
     return cls.gradebook;
+  }
+
+  function isAlertMuted(gb, kind, studentId, colId) {
+    const map = kind === 'grades' ? gb.mutedGradeAlerts : gb.mutedHwAlerts;
+    return !!((map && map[studentId]) && map[studentId][colId]);
+  }
+
+  function setAlertMuted(gb, kind, studentId, colId, muted) {
+    const key = kind === 'grades' ? 'mutedGradeAlerts' : 'mutedHwAlerts';
+    if (!gb[key] || typeof gb[key] !== 'object') gb[key] = {};
+    if (muted) {
+      if (!gb[key][studentId]) gb[key][studentId] = {};
+      gb[key][studentId][colId] = true;
+    } else if (gb[key][studentId]) {
+      delete gb[key][studentId][colId];
+      if (Object.keys(gb[key][studentId]).length === 0) {
+        delete gb[key][studentId];
+      }
+    }
   }
 
   function parseNumericScore(rawVal) {
@@ -5329,6 +5413,89 @@
     if (origScore !== null) return `原 ${origScore} 分`;
     if (meta.absent) return meta.absentReason ? `原未到考：${meta.absentReason}` : '原未到考';
     return '補考';
+  }
+
+  // 取得單一學生的缺交及未達標考試明細（含已手動關燈項目）
+  function getStudentAlertDetails(gb, studentId) {
+    const failingExams = [];
+    const stuScores = gb.scores[studentId] || {};
+    const stuNotes = (gb.scoreNotes || {})[studentId] || {};
+
+    gb.gradeColumns.forEach(col => {
+      const passScore = getColPassScore(col);
+      const effScore = getEffectiveScore(gb, studentId, col.id);
+      if (effScore !== null && effScore < passScore) {
+        const origScore = parseNumericScore(stuScores[col.id]);
+        const meta = getScoreMeta(gb, studentId, col.id);
+        failingExams.push({
+          colId: col.id,
+          title: col.title,
+          date: col.date || '',
+          score: effScore,
+          passScore,
+          isMakeup: meta.makeupScore !== null,
+          origLabel: meta.makeupScore !== null ? buildMakeupOriginLabel(origScore, meta) : '',
+          note: stuNotes[col.id] || '',
+          muted: isAlertMuted(gb, 'grades', studentId, col.id)
+        });
+      }
+    });
+
+    const missingHws = [];
+    const stuSubs = gb.submissions[studentId] || {};
+    gb.hwColumns.forEach(col => {
+      const rec = stuSubs[col.id] || { status: '', reason: '' };
+      const st = rec.status || '';
+      if (isHwStatusRedLight(st)) {
+        missingHws.push({
+          colId: col.id,
+          title: col.title,
+          date: col.date || '',
+          status: st,
+          reason: rec.reason || '',
+          muted: isAlertMuted(gb, 'homework', studentId, col.id)
+        });
+      }
+    });
+
+    const activeExams = failingExams.filter(e => !e.muted);
+    const activeHws = missingHws.filter(h => !h.muted);
+
+    return {
+      failingExams,
+      missingHws,
+      activeCount: activeExams.length + activeHws.length,
+      totalAlertRecords: failingExams.length + missingHws.length,
+      activeExamCount: activeExams.length,
+      activeHwCount: activeHws.length
+    };
+  }
+
+  function createStudentNameCellButton(gb, stu) {
+    const details = getStudentAlertDetails(gb, stu.id);
+    const hasLight = details.activeCount > 0;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `gb-stu-name-btn${hasLight ? ' has-red-light' : ''}`;
+
+    if (hasLight) {
+      const tipParts = [];
+      if (details.activeExamCount > 0) tipParts.push(`考試未達標 ${details.activeExamCount} 項`);
+      if (details.activeHwCount > 0) tipParts.push(`作業缺交/須訂正 ${details.activeHwCount} 項`);
+      btn.title = `紅燈提醒：${tipParts.join('、')}（點擊查看明細或手動關燈）`;
+      btn.innerHTML = `<span class="gb-red-light-dot" aria-hidden="true"></span><span>${escapeHtml(stu.name)}</span>`;
+      btn.addEventListener('click', () => openGbStudentAlertModal(stu));
+    } else if (details.totalAlertRecords > 0) {
+      btn.title = '已有項目手動關燈｜點擊查看或編輯學生資料';
+      btn.textContent = stu.name;
+      btn.addEventListener('click', () => openGbStudentAlertModal(stu));
+    } else {
+      btn.title = '點擊編輯或刪除此學生';
+      btn.textContent = stu.name;
+      btn.addEventListener('click', () => openGbEditStudentModal(stu));
+    }
+
+    return btn;
   }
 
   function computeStudentAverage(gb, studentId) {
@@ -5481,10 +5648,122 @@
   function closeGradebook() {
     isGradebookOpen = false;
     editingGradeColId = null;
+    activeAlertStudentId = null;
     const overlay = document.getElementById('gradebookOverlay');
     if (overlay) overlay.classList.add('hidden');
     if (!isOverviewOpen && !isNoteFsOpen) {
       document.body.classList.remove('is-overview-open');
+    }
+  }
+
+  function openGbStudentAlertModal(stu) {
+    activeAlertStudentId = stu.id;
+    renderGbStudentAlertModal();
+    openModal('gbStudentAlertModal');
+  }
+
+  function renderGbStudentAlertModal() {
+    if (!activeAlertStudentId) return;
+    const gb = ensureClassGradebook(getActiveClass());
+    const stu = gb.students.find(s => s.id === activeAlertStudentId);
+    if (!stu) {
+      closeModal('gbStudentAlertModal');
+      return;
+    }
+
+    const details = getStudentAlertDetails(gb, stu.id);
+    const titleEl = document.getElementById('gbAlertModalTitle');
+    const subEl = document.getElementById('gbAlertModalSub');
+    if (titleEl) titleEl.textContent = `${stu.name}｜缺交及未達標明細`;
+    const seatPrefix = [stu.className, stu.seatNo ? `${stu.seatNo}號` : ''].filter(Boolean).join(' ');
+    if (subEl) {
+      subEl.textContent = `${seatPrefix ? `${seatPrefix} ` : ''}${stu.name}｜目前亮燈 ${details.activeCount} 項`;
+    }
+
+    const examsSection = document.getElementById('gbAlertExamsSection');
+    const examsList = document.getElementById('gbAlertExamsList');
+    if (examsSection && examsList) {
+      examsList.innerHTML = '';
+      examsSection.classList.toggle('hidden', details.failingExams.length === 0);
+
+      details.failingExams.forEach(item => {
+        const row = document.createElement('div');
+        row.className = `gb-alert-item-row${item.muted ? ' is-muted' : ''}`;
+        const metaParts = [
+          item.date ? `日期：${item.date}` : '',
+          `成績：${item.score} 分（標準 ${item.passScore} 分）`,
+          item.isMakeup ? `補考（${item.origLabel}）` : '',
+          item.note ? `備註：${item.note}` : ''
+        ].filter(Boolean);
+
+        row.innerHTML = `
+          <div class="gb-alert-item-info">
+            <div class="gb-alert-item-title">
+              <span>${escapeHtml(item.title)}</span>
+              ${item.muted ? '<span class="date-tag">已手動關燈</span>' : ''}
+            </div>
+            <div class="gb-alert-item-meta">${escapeHtml(metaParts.join('｜'))}</div>
+          </div>
+          <button type="button" class="gb-alert-mute-btn${item.muted ? ' is-restore' : ''}">
+            ${item.muted ? '🔔 恢復亮燈' : '🔕 關閉亮燈'}
+          </button>
+        `;
+
+        row.querySelector('button').addEventListener('click', () => {
+          setAlertMuted(gb, 'grades', stu.id, item.colId, !item.muted);
+          saveState();
+          renderGbStudentAlertModal();
+          renderGradebook();
+          showToast(item.muted ? `已恢復「${item.title}」紅燈提醒` : `已關閉「${item.title}」紅燈（成績紀錄仍保留）`);
+        });
+
+        examsList.appendChild(row);
+      });
+    }
+
+    const hwSection = document.getElementById('gbAlertHwSection');
+    const hwList = document.getElementById('gbAlertHwList');
+    if (hwSection && hwList) {
+      hwList.innerHTML = '';
+      hwSection.classList.toggle('hidden', details.missingHws.length === 0);
+
+      details.missingHws.forEach(item => {
+        const row = document.createElement('div');
+        row.className = `gb-alert-item-row${item.muted ? ' is-muted' : ''}`;
+        const metaParts = [
+          item.date ? `日期：${item.date}` : '',
+          `狀態：${item.status}`,
+          item.reason ? `原因：${item.reason}` : ''
+        ].filter(Boolean);
+
+        row.innerHTML = `
+          <div class="gb-alert-item-info">
+            <div class="gb-alert-item-title">
+              <span>${escapeHtml(item.title)}</span>
+              ${item.muted ? '<span class="date-tag">已手動關燈</span>' : ''}
+            </div>
+            <div class="gb-alert-item-meta">${escapeHtml(metaParts.join('｜'))}</div>
+          </div>
+          <button type="button" class="gb-alert-mute-btn${item.muted ? ' is-restore' : ''}">
+            ${item.muted ? '🔔 恢復亮燈' : '🔕 關閉亮燈'}
+          </button>
+        `;
+
+        row.querySelector('button').addEventListener('click', () => {
+          setAlertMuted(gb, 'homework', stu.id, item.colId, !item.muted);
+          saveState();
+          renderGbStudentAlertModal();
+          renderGradebook();
+          showToast(item.muted ? `已恢復「${item.title}」紅燈提醒` : `已關閉「${item.title}」紅燈（作業紀錄仍保留為${item.status}）`);
+        });
+
+        hwList.appendChild(row);
+      });
+    }
+
+    const emptyMsg = document.getElementById('gbAlertEmptyMsg');
+    if (emptyMsg) {
+      emptyMsg.classList.toggle('hidden', details.totalAlertRecords > 0);
     }
   }
 
@@ -5599,26 +5878,46 @@
     const listEl = document.getElementById('gbStatusList');
     if (!listEl) return;
     const statuses = getSubmissionStatuses();
+    const alertMap = getStatusAlertMap();
     listEl.innerHTML = '';
+
     statuses.forEach(st => {
       const isDefault = DEFAULT_SUBMISSION_STATUSES.includes(st);
+      const isAlert = !!alertMap[st];
       const chip = document.createElement('span');
       chip.className = 'gb-status-chip';
-      chip.innerHTML = `
-        <span>${escapeHtml(st)}</span>
-        ${isDefault ? '' : `<button type="button" class="gb-status-del-btn" data-del-st="${escapeHtml(st)}" title="刪除此自訂狀態">&times;</button>`}
-      `;
-      const delBtn = chip.querySelector('[data-del-st]');
-      if (delBtn) {
-        delBtn.addEventListener('click', () => {
+
+      if (isDefault) {
+        chip.innerHTML = `
+          <span>${escapeHtml(st)}</span>
+          <span class="gb-status-fixed-tag${isAlert ? ' is-on' : ''}">${isAlert ? '🔴 亮燈' : '不亮燈'}</span>
+        `;
+      } else {
+        chip.innerHTML = `
+          <span>${escapeHtml(st)}</span>
+          <button type="button" class="gb-status-light-toggle${isAlert ? ' is-on' : ''}" data-toggle-st-light title="點擊切換此狀態是否亮紅燈">${isAlert ? '🔴 亮燈' : '⚪ 不亮燈'}</button>
+          <button type="button" class="gb-status-del-btn" data-del-st="${escapeHtml(st)}" title="刪除此自訂狀態">&times;</button>
+        `;
+        chip.querySelector('[data-toggle-st-light]').addEventListener('click', () => {
+          state.teaching.gradebookStatusAlerts[st] = !isAlert;
+          saveState();
+          renderGbStatusModalList();
+          renderGradebook();
+          showToast(`狀態「${st}」已設為${!isAlert ? '亮紅燈' : '不亮燈'}`);
+        });
+        chip.querySelector('[data-del-st]').addEventListener('click', () => {
           if (!confirm(`確定刪除自訂狀態「${st}」嗎？`)) return;
           state.teaching.gradebookStatuses = getSubmissionStatuses().filter(s => s !== st);
+          if (state.teaching.gradebookStatusAlerts) {
+            delete state.teaching.gradebookStatusAlerts[st];
+          }
           saveState();
           renderGbStatusModalList();
           renderGradebook();
           showToast(`已刪除狀態「${st}」`);
         });
       }
+
       listEl.appendChild(chip);
     });
   }
@@ -5627,6 +5926,8 @@
     pendingStatusCellTarget = cellTarget;
     const input = document.getElementById('gbNewStatusInput');
     if (input) input.value = '';
+    const check = document.getElementById('gbNewStatusAlertCheck');
+    if (check) check.checked = true;
     renderGbStatusModalList();
     openModal('gbStatusModal');
     setTimeout(() => {
@@ -5651,6 +5952,13 @@
       if (cell) {
         cell.textContent = avg !== null ? avg.toFixed(1) : '—';
         cell.classList.toggle('is-fail', avg !== null && avg < threshold);
+      }
+
+      // 即時更新該生姓名紅燈狀態
+      const nameCell = table.querySelector(`[data-stu-name-cell="${stu.id}"]`);
+      if (nameCell) {
+        nameCell.innerHTML = '';
+        nameCell.appendChild(createStudentNameCellButton(gb, stu));
       }
     });
 
@@ -6331,18 +6639,20 @@
       addColBtn.textContent = currentGbTab === 'grades' ? '＋ 新增成績欄' : '＋ 新增作業欄';
     }
 
+    const redLightStudentsCount = gb.students.filter(s => getStudentAlertDetails(gb, s.id).activeCount > 0).length;
     const statsEl = document.getElementById('gbStatsSummary');
     if (statsEl) {
-      statsEl.textContent = `${cls.name}｜共 ${gb.students.length} 位學生・${gb.gradeColumns.length} 項平時成績・${gb.hwColumns.length} 項作業`;
+      statsEl.innerHTML = `${escapeHtml(cls.name)}｜共 ${gb.students.length} 位學生・${gb.gradeColumns.length} 項平時成績・${gb.hwColumns.length} 項作業` +
+        (redLightStudentsCount > 0 ? `・<span class="gb-stat-alert">🔴 亮燈 ${redLightStudentsCount} 人</span>` : '');
     }
 
     const hintEl = document.getElementById('gbHintText');
     if (hintEl) {
       hintEl.textContent = currentGbTab === 'grades'
         ? (editingGradeColId
-          ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」（保留原分並以補考計平均）、填寫備註，或點「⚙ 考試資訊」調整及格標準'
-          : '提示：點擊學生姓名可編輯或刪除｜點各考試欄「✎ 編輯」可修改分數、未到考、補考、備註與及格標準｜點空白欄位可快速新增')
-        : '提示：點擊學生姓名可編輯或刪除｜點擊作業表頭可更名或刪除｜選擇「未繳交」會展開原因欄｜點空白欄位可快速新增';
+          ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」、填寫備註，或點「⚙ 考試資訊」調整及格標準'
+          : '提示：名字亮紅燈代表有缺交或未達標項目（點擊名字可查看明細或手動關燈）｜點「✎ 編輯」可修改成績')
+        : '提示：名字亮紅燈代表有缺交或未達標項目（點擊名字可查看明細或手動關燈）｜選擇「未繳交」會展開原因欄';
     }
 
     container.innerHTML = '';
@@ -6466,13 +6776,8 @@
 
         const tdName = document.createElement('td');
         tdName.className = 'gb-col-name';
-        const nameBtn = document.createElement('button');
-        nameBtn.type = 'button';
-        nameBtn.className = 'gb-stu-name-btn';
-        nameBtn.textContent = stu.name;
-        nameBtn.title = '點擊編輯或刪除此學生';
-        nameBtn.addEventListener('click', () => openGbEditStudentModal(stu));
-        tdName.appendChild(nameBtn);
+        tdName.dataset.stuNameCell = stu.id;
+        tdName.appendChild(createStudentNameCellButton(gb, stu));
 
         tr.appendChild(tdClass);
         tr.appendChild(tdSeat);
@@ -6741,13 +7046,8 @@
 
       const tdName = document.createElement('td');
       tdName.className = 'gb-col-name';
-      const nameBtn = document.createElement('button');
-      nameBtn.type = 'button';
-      nameBtn.className = 'gb-stu-name-btn';
-      nameBtn.textContent = stu.name;
-      nameBtn.title = '點擊編輯或刪除此學生';
-      nameBtn.addEventListener('click', () => openGbEditStudentModal(stu));
-      tdName.appendChild(nameBtn);
+      tdName.dataset.stuNameCell = stu.id;
+      tdName.appendChild(createStudentNameCellButton(gb, stu));
 
       tr.appendChild(tdClass);
       tr.appendChild(tdSeat);
@@ -6761,6 +7061,7 @@
         const rec = stuSubs[col.id] || { status: '', reason: '' };
         const curStatus = rec.status || '';
         const curReason = rec.reason || '';
+        const isMuted = isHwStatusRedLight(curStatus) && isAlertMuted(gb, 'homework', stu.id, col.id);
         if (curStatus === '已繳交' || curStatus === '已訂正') doneCount += 1;
         if (curStatus === '未繳交') missingCount += 1;
 
@@ -6831,6 +7132,15 @@
 
         inner.appendChild(sel);
         inner.appendChild(reasonInput);
+
+        if (isMuted) {
+          const mutedTag = document.createElement('span');
+          mutedTag.className = 'gb-hw-muted-tag';
+          mutedTag.textContent = '🔕 已關燈';
+          mutedTag.title = '已手動關閉此作業的紅燈警示（點擊學生名字可恢復亮燈）';
+          inner.appendChild(mutedTag);
+        }
+
         td.appendChild(inner);
         tr.appendChild(td);
       });
@@ -6901,6 +7211,15 @@
     on('openGradebookBtn', 'click', openGradebook);
     on('closeGradebookBtn', 'click', closeGradebook);
 
+    // 紅燈明細彈窗內「編輯學生資料」切換鈕
+    on('gbAlertEditStuBtn', 'click', () => {
+      if (!activeAlertStudentId) return;
+      const gb = ensureClassGradebook(getActiveClass());
+      const stu = gb.students.find(s => s.id === activeAlertStudentId);
+      closeModal('gbStudentAlertModal');
+      if (stu) openGbEditStudentModal(stu);
+    });
+
     // 橫向拖曳捲動控制（滑桿＋左右鍵＋表格原生捲軸雙向同步）
     on('gbTableContainer', 'scroll', syncGradebookHScroll);
     on('gbScrollRange', 'input', (e) => {
@@ -6930,6 +7249,7 @@
     on('gbClassSelect', 'change', (e) => {
       state.teaching.activeClassId = e.target.value;
       editingGradeColId = null;
+      activeAlertStudentId = null;
       selectedPlanIds.clear();
       movingPlanId = null;
       saveState();
@@ -7226,6 +7546,8 @@
       delete gb.scoreNotes[id];
       delete gb.scoreMeta[id];
       delete gb.submissions[id];
+      delete gb.mutedGradeAlerts[id];
+      delete gb.mutedHwAlerts[id];
       saveState();
       renderGradebook();
       closeModal('gbEditStudentModal');
@@ -7305,11 +7627,17 @@
         Object.keys(gb.scoreMeta).forEach(stuId => {
           if (gb.scoreMeta[stuId]) delete gb.scoreMeta[stuId][editId];
         });
+        Object.keys(gb.mutedGradeAlerts).forEach(stuId => {
+          if (gb.mutedGradeAlerts[stuId]) delete gb.mutedGradeAlerts[stuId][editId];
+        });
         if (editingGradeColId === editId) editingGradeColId = null;
       } else {
         gb.hwColumns = gb.hwColumns.filter(c => c.id !== editId);
         Object.keys(gb.submissions).forEach(stuId => {
           if (gb.submissions[stuId]) delete gb.submissions[stuId][editId];
+        });
+        Object.keys(gb.mutedHwAlerts).forEach(stuId => {
+          if (gb.mutedHwAlerts[stuId]) delete gb.mutedHwAlerts[stuId][editId];
         });
       }
 
@@ -7319,7 +7647,7 @@
       showToast(`已刪除項目「${col.title}」`);
     });
 
-    // 新增自訂作業繳交狀態
+    // 新增自訂作業繳交狀態（含是否亮紅燈設定）
     const submitNewStatus = () => {
       const input = document.getElementById('gbNewStatusInput');
       const val = input.value.trim();
@@ -7328,10 +7656,15 @@
         return showToast('請輸入狀態名稱');
       }
 
+      const alertCheck = document.getElementById('gbNewStatusAlertCheck');
+      const shouldAlert = alertCheck ? !!alertCheck.checked : false;
+
       const statuses = getSubmissionStatuses();
       if (!statuses.includes(val)) {
         statuses.push(val);
       }
+      const alertMap = getStatusAlertMap();
+      alertMap[val] = shouldAlert;
 
       if (pendingStatusCellTarget) {
         const gb = ensureClassGradebook(getActiveClass());
@@ -7346,7 +7679,7 @@
       renderGbStatusModalList();
       renderGradebook();
       closeModal('gbStatusModal');
-      showToast(`已新增並套用狀態「${val}」`);
+      showToast(`已新增並套用狀態「${val}」（${shouldAlert ? '亮紅燈' : '不亮燈'}）`);
     };
 
     on('gbSaveNewStatusBtn', 'click', submitNewStatus);

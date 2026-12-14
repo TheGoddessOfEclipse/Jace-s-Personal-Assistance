@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=29" />
+  <link rel="stylesheet" href="style.css?v=30" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -1290,9 +1290,13 @@
             <input type="text" id="gbNewStatusInput" placeholder="例如：補交、請假免交、缺頁" />
             <button type="button" id="gbSaveNewStatusBtn" class="btn-primary">新增</button>
           </div>
+          <label class="checkbox-field" style="margin-top:6px;">
+            <input type="checkbox" id="gbNewStatusAlertCheck" checked />
+            <span>設為此狀態時，學生名字<strong>亮紅燈</strong>提醒</span>
+          </label>
         </div>
         <div class="field">
-          <label>目前所有繳交狀態（各班共用）</label>
+          <label>目前所有繳交狀態（各班共用，點擊自訂狀態燈號可切換）</label>
           <div id="gbStatusList" class="gb-status-chip-list"></div>
         </div>
       </div>
@@ -1425,10 +1429,44 @@
       </div>
     </div>
   </div>
+
+  <!-- ==================== Modal：學生缺交及未達標明細（紅燈追蹤／手動關燈） ==================== -->
+  <div id="gbStudentAlertModal" class="modal-backdrop gb-modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h3 id="gbAlertModalTitle">學生缺交及未達標明細</h3>
+        <button type="button" class="modal-close" data-close="gbStudentAlertModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="gb-alert-top-bar">
+          <span id="gbAlertModalSub" class="hint"></span>
+          <button type="button" id="gbAlertEditStuBtn" class="btn-ghost-sm">✎ 編輯學生資料</button>
+        </div>
+
+        <div id="gbAlertExamsSection" class="gb-alert-section hidden">
+          <div class="gb-alert-section-title">未達及格標準之考試</div>
+          <div id="gbAlertExamsList" class="gb-alert-list"></div>
+        </div>
+
+        <div id="gbAlertHwSection" class="gb-alert-section hidden">
+          <div class="gb-alert-section-title">缺交／須訂正之作業</div>
+          <div id="gbAlertHwList" class="gb-alert-list"></div>
+        </div>
+
+        <div id="gbAlertEmptyMsg" class="empty-state hidden" style="padding:20px 12px;">
+          目前沒有任何缺交或未達標準的項目。
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" data-close="gbStudentAlertModal">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container"></div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=44"></script>
+  <script src="script.js?v=45"></script>
 </body>
 </html>

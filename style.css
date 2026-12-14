@@ -5883,3 +5883,184 @@ input[type="date"] {
   background: #F4F0E8 !important;
   color: #C2BAB0;
 }
+
+/* ==================== 成績管理：紅燈警示、明細追蹤與手動關燈 ==================== */
+.gb-stu-name-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.gb-stu-name-btn.has-red-light {
+  background: #FDECEB;
+  color: #9E2A22;
+  border: 1px solid #E8B4B0;
+  padding: 2px 7px;
+}
+
+.gb-stu-name-btn.has-red-light:hover {
+  background: #FADBD8;
+  color: #842019;
+}
+
+.gb-red-light-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #DC3545;
+  box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.25);
+  flex-shrink: 0;
+}
+
+.gb-hw-muted-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  background: #F3EFE8;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  padding: 1px 6px;
+  text-align: center;
+}
+
+.gb-status-light-toggle {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+
+.gb-status-light-toggle.is-on {
+  background: #FDECEB;
+  border-color: #E3A7A2;
+  color: #B4382C;
+  font-weight: 600;
+}
+
+.gb-status-fixed-tag {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.gb-status-fixed-tag.is-on {
+  color: #B4382C;
+  font-weight: 600;
+}
+
+/* 紅燈警示明細彈窗 */
+.gb-alert-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.gb-alert-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gb-alert-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.gb-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gb-alert-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #E8B4B0;
+  border-left: 4px solid #DC3545;
+  border-radius: var(--radius-sm);
+  background: #FFF9F8;
+}
+
+.gb-alert-item-row.is-muted {
+  border-color: var(--border-strong);
+  border-left-color: #B6AEA3;
+  background: var(--bg-soft);
+  opacity: 0.78;
+}
+
+.gb-alert-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gb-alert-item-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gb-alert-item-meta {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  word-break: break-word;
+}
+
+.gb-alert-mute-btn {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.gb-alert-mute-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gb-alert-mute-btn.is-restore {
+  border-color: #E3A7A2;
+  color: #B4382C;
+  background: #FDECEB;
+}
+
+@media (max-width: 720px) {
+  .gb-stu-name-btn.has-red-light {
+    padding: 2px 4px;
+    gap: 3px;
+    font-size: 12.5px;
+  }
+
+  .gb-alert-item-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .gb-alert-mute-btn {
+    align-self: flex-end;
+  }
+}
