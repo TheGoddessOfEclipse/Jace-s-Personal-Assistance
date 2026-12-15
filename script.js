@@ -32,6 +32,7 @@
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
+  let briefingTeachingCollapsed = { today: true, next: true };
   let currentTodoView = 'active';
   let currentEventView = 'upcoming';
   const initNow = new Date();
@@ -1762,6 +1763,9 @@
       if (groups.length === 0) return;
       rowCount++;
 
+      const collapseKey = isNext ? 'next' : 'today';
+      const isCollapsed = !!briefingTeachingCollapsed[collapseKey];
+
       const totalItems = groups.reduce((sum, g) => sum + g.items.length, 0);
       const doneItems = groups.reduce((sum, g) => sum + g.items.filter(i => i.completed).length, 0);
       const allDone = totalItems > 0 && doneItems === totalItems;
@@ -1773,18 +1777,36 @@
       const teachingInk = getContrastColor(teachingColor);
 
       const li = document.createElement('li');
-      li.className = `unified-row unified-teaching-group${isNext ? ' is-next-preview' : ''}${allDone ? ' is-all-done' : ''}`;
+      li.className = `unified-row unified-teaching-group${isNext ? ' is-next-preview' : ''}${allDone ? ' is-all-done' : ''}${isCollapsed ? ' is-collapsed' : ''}`;
       li.style.borderLeft = `4px solid ${teachingColor}`;
       li.innerHTML = `
-        <div class="utg-header">
+        <div class="utg-header" role="button" tabindex="0" aria-expanded="${!isCollapsed}">
           <div class="utg-header-left">
             <span class="source-badge" style="background:${teachingColor};color:${teachingInk}">教學進度</span>
             <span class="utg-title">${isNext ? '下堂課教學進度' : '今日教學進度'}</span>
+            <span class="utg-count-badge">${countLabel}</span>
           </div>
-          <span class="utg-count-badge">${countLabel}</span>
+          <span class="utg-toggle-hint">${isCollapsed ? '展開 ▾' : '收合 ▴'}</span>
         </div>
         <div class="utg-groups"></div>
       `;
+
+      const headerEl = li.querySelector('.utg-header');
+      const toggleHintEl = li.querySelector('.utg-toggle-hint');
+      const toggleCollapse = () => {
+        const nextCollapsed = !briefingTeachingCollapsed[collapseKey];
+        briefingTeachingCollapsed[collapseKey] = nextCollapsed;
+        li.classList.toggle('is-collapsed', nextCollapsed);
+        headerEl.setAttribute('aria-expanded', String(!nextCollapsed));
+        if (toggleHintEl) toggleHintEl.textContent = nextCollapsed ? '展開 ▾' : '收合 ▴';
+      };
+      headerEl.addEventListener('click', toggleCollapse);
+      headerEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleCollapse();
+        }
+      });
 
       const groupsWrap = li.querySelector('.utg-groups');
 

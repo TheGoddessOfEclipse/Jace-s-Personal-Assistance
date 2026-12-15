@@ -6269,3 +6269,41 @@ input[type="date"] {
 .plan-chip.is-dark-chip .chip-more-btn:hover {
   background: rgba(255, 255, 255, 0.22);
 }
+
+/* ==================== Briefing 教學進度卡片：可收合樣式 ==================== */
+.unified-teaching-group .utg-header,
+.unified-teaching-group .utg-groups {
+  width: 100%;
+}
+
+.unified-teaching-group .utg-header {
+  cursor: pointer;
+  user-select: none;
+}
+
+.utg-toggle-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.unified-teaching-group .utg-header:hover .utg-toggle-hint {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.unified-teaching-group.is-collapsed {
+  gap: 0;
+}
+
+.unified-teaching-group.is-collapsed .utg-header {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.unified-teaching-group.is-collapsed .utg-groups {
+  display: none;
+}
