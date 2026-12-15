@@ -2350,6 +2350,23 @@
       if (id) duplicatePlanItems([id]);
     });
 
+    on('chipMoreDeleteBtn', 'click', () => {
+      const id = document.getElementById('chipMoreItemId').value;
+      closeModal('chipMoreModal');
+      if (!id) return;
+      const cls = getActiveClass();
+      const item = cls.items.find(i => i.id === id);
+      if (!item) return;
+      if (!confirm(`確定要刪除「${item.name}」嗎？`)) return;
+      cls.items = cls.items.filter(i => i.id !== id);
+      selectedPlanIds.delete(id);
+      if (movingPlanId === id) movingPlanId = null;
+      saveState();
+      renderTeaching();
+      renderBriefing();
+      showToast(`已刪除「${item.name}」`);
+    });
+
     // 教學進度平台統一按鈕（班級設定、課表設定、首頁標籤色、新增進度）
     on('currentClassNameBadge', 'click', () => openModal('classSettingsModal'));
     on('openClassSettingsBtn', 'click', () => openModal('classSettingsModal'));
@@ -2468,6 +2485,43 @@
       duplicatePlanItems(ids, targetClassId);
       selectedPlanIds.clear();
       renderTeaching();
+    });
+
+    on('batchReturnStagingBtn', 'click', () => {
+      const ids = Array.from(selectedPlanIds);
+      if (ids.length === 0) return showToast('請先點擊項目進行選取');
+      const cls = getActiveClass();
+      const idSet = new Set(ids);
+      let movedCount = 0;
+      cls.items.forEach(item => {
+        if (idSet.has(item.id) && item.location && item.location.type === 'cell') {
+          item.location = { type: 'staging' };
+          item.completed = false;
+          item.completedAt = null;
+          item.dismissedDate = null;
+          movedCount++;
+        }
+      });
+      if (movedCount === 0) return showToast('選取的項目都已經在待排區囉');
+      selectedPlanIds.clear();
+      saveState();
+      renderTeaching();
+      renderBriefing();
+      showToast(`已將 ${movedCount} 個項目退回待排區`);
+    });
+
+    on('batchDeleteBtn', 'click', () => {
+      const ids = Array.from(selectedPlanIds);
+      if (ids.length === 0) return showToast('請先點擊項目進行選取');
+      if (!confirm(`確定要一次刪除選取的 ${ids.length} 個教學項目嗎？`)) return;
+      const cls = getActiveClass();
+      const idSet = new Set(ids);
+      cls.items = cls.items.filter(item => !idSet.has(item.id));
+      selectedPlanIds.clear();
+      saveState();
+      renderTeaching();
+      renderBriefing();
+      showToast(`已刪除 ${ids.length} 個項目`);
     });
 
     // 班級管理
@@ -2693,8 +2747,13 @@
     const cls = getActiveClass();
     const item = cls.items.find(i => i.id === itemId);
     if (!item) return;
+    const isInTable = item.location && item.location.type === 'cell';
     document.getElementById('chipMoreItemId').value = item.id;
     document.getElementById('chipMoreTitleDisplay').textContent = item.name;
+    const moveTitle = document.querySelector('#chipMoreMoveBtn .resolve-opt-title');
+    if (moveTitle) {
+      moveTitle.textContent = isInTable ? '⇄ 移動至其他節次' : '⇄ 排入課表節次';
+    }
     openModal('chipMoreModal');
   }
 
@@ -2715,8 +2774,8 @@
     const baseTip = isMultiSelectMode
       ? '點擊選取或取消選取此項目'
       : isInTable
-        ? '拖曳或長按可移位｜點一下標記完成｜點右側圖示編輯或複製'
-        : '拖曳或長按排入進度表｜點右側圖示編輯或複製';
+        ? '拖曳或長按可移位｜點一下標記完成｜點右側 ⋮ 進行移動、編輯、複製或刪除'
+        : '拖曳或長按排入進度表｜點右側 ⋮ 進行排課、編輯、複製或刪除';
     chip.title = hasDesc ? `備註：${item.desc}\n${baseTip}` : baseTip;
 
     chip.innerHTML = `
@@ -2726,54 +2785,18 @@
           <span class="chip-check">✓</span>
           <span class="chip-name">${escapeHtml(item.name)}</span>
           ${item.type ? `<span class="chip-type">${escapeHtml(item.type)}</span>` : ''}
-          ${!isMultiSelectMode ? `
-            <span class="chip-actions">
-              ${isInTable ? '<button type="button" class="chip-action-btn chip-move-btn" data-chip-move title="移動至其他節次">⇄</button>' : ''}
-              <button type="button" class="chip-action-btn" data-chip-edit title="編輯此項目">✎</button>
-              <button type="button" class="chip-action-btn" data-chip-copy title="複製此項目至待排區">❐</button>
-            </span>
-          ` : ''}
         </div>
         ${hasDesc ? `<div class="chip-desc">${escapeHtml(item.desc)}</div>` : ''}
       </div>
-      ${(isInTable && !isMultiSelectMode && !movingPlanId) ? '<button type="button" class="chip-more-btn" data-chip-more title="更多操作" aria-label="更多操作">⋮</button>' : ''}
+      ${(!isMultiSelectMode && !movingPlanId) ? '<button type="button" class="chip-more-btn" data-chip-more title="更多操作" aria-label="更多操作">⋮</button>' : ''}
     `;
 
     const moreBtn = chip.querySelector('[data-chip-more]');
-    const moveBtn = chip.querySelector('[data-chip-move]');
-    const editBtn = chip.querySelector('[data-chip-edit]');
-    const copyBtn = chip.querySelector('[data-chip-copy]');
-
     if (moreBtn) {
       moreBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
       moreBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         openChipMoreModal(item.id);
-      });
-    }
-
-    if (moveBtn) {
-      moveBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-      moveBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        movingPlanId = (movingPlanId === item.id) ? null : item.id;
-        renderTeaching();
-      });
-    }
-
-    if (editBtn) {
-      editBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-      editBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openPlanEditModal(item.id);
-      });
-    }
-
-    if (copyBtn) {
-      copyBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-      copyBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        duplicatePlanItems([item.id]);
       });
     }
 

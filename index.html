@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=34" />
+  <link rel="stylesheet" href="style.css?v=35" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -182,6 +182,8 @@
             <select id="batchTargetClassSelect"></select>
           </label>
           <button type="button" id="batchDuplicateBtn" class="btn-primary btn-sm">❐ 複製選取項目</button>
+          <button type="button" id="batchReturnStagingBtn" class="btn-ghost-sm">↩ 退回待排區</button>
+          <button type="button" id="batchDeleteBtn" class="btn-danger btn-sm">🗑 刪除選取</button>
           <button type="button" id="exitMultiSelectBtn" class="btn-ghost-sm">完成多選</button>
         </div>
       </div>
@@ -395,6 +397,10 @@
           <button type="button" id="chipMoreCopyBtn" class="resolve-option-btn">
             <span class="resolve-opt-title">❐ 複製此項目至待排區</span>
             <span class="resolve-opt-desc">在待排區建立一筆相同內容的新副本。</span>
+          </button>
+          <button type="button" id="chipMoreDeleteBtn" class="resolve-option-btn danger">
+            <span class="resolve-opt-title">🗑 刪除此項目</span>
+            <span class="resolve-opt-desc">永久刪除此教學進度項目（無法復原）。</span>
           </button>
         </div>
       </div>
@@ -1522,6 +1528,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=50"></script>
+  <script src="script.js?v=51"></script>
 </body>
 </html>
