@@ -8806,6 +8806,7 @@
   function renderWorklog() {
     const tbody = document.getElementById('wlTableBody');
     if (!tbody) return;
+    const today = getTodayStr();
 
     const startStr = document.getElementById('wlDateStart')?.value || '';
     const endStr = document.getElementById('wlDateEnd')?.value || '';
