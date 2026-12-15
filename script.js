@@ -28,7 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 6;
+  const SCHEMA_VERSION = 7;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -478,6 +478,7 @@
     }
     teaching.noTypeColor = inferredNoTypeColor || '#DDE6D5';
     teaching.briefingColor = (parsed.teaching && parsed.teaching.briefingColor) || '#5B6E5C';
+    teaching.targetPlanId = (parsed.teaching && parsed.teaching.targetPlanId) || '';
 
     const rawModel = (parsed.secretary && parsed.secretary.model) || 'gemini-2.5-flash';
     const normalizedModel = rawModel === 'gemini-2.5-flash-lite' ? 'gemini-3.5-flash-lite' : rawModel;
@@ -8531,11 +8532,17 @@
     const entries = [];
     const teachingColor = getTeachingBriefingColor();
 
-    // 1. 教學進度
+    // 1. 教學進度（完成日優先採計課表排定之上課日，讓趨勢圖、平日忙碌度與熱力圖對齊實際授課日）
     state.teaching.classes.forEach(cls => {
       (cls.items || []).forEach(item => {
-        const locText = item.location && item.location.type === 'cell'
-          ? `${cls.name}・W${item.location.week}-第${item.location.period}節`
+        const isInCell = item.location && item.location.type === 'cell';
+        const slotInfo = isInCell
+          ? getSlotDateInfo(cls, item.location.week, item.location.period)
+          : { date: '', shortDate: '', weekdayShort: '' };
+        const scheduledDate = slotInfo.date || '';
+        const dateSuffix = slotInfo.shortDate ? ` (${slotInfo.shortDate})` : '';
+        const locText = isInCell
+          ? `${cls.name}・W${item.location.week}-第${item.location.period}節${dateSuffix}`
           : `${cls.name}・待排區`;
         const isDone = !!item.completed;
         entries.push({
@@ -8547,7 +8554,7 @@
           title: item.name || '未命名進度',
           sub: [locText, item.type ? `屬性：${item.type}` : '', item.desc ? `備註：${item.desc}` : ''].filter(Boolean).join('｜'),
           createdAt: item.createdAt || '',
-          completedAt: isDone ? (item.completedAt || '') : '',
+          completedAt: isDone ? (scheduledDate || item.completedAt || '') : '',
           isCompleted: isDone,
           searchText: `${cls.name} ${item.name} ${item.type || ''} ${item.desc || ''}`.toLowerCase(),
           ref: { cls, item }
@@ -8845,9 +8852,74 @@
     if (busyEl) busyEl.textContent = maxWd > 0 ? wdLabels[wdCounts.indexOf(maxWd)] : '—';
     if (busySubEl) busySubEl.textContent = maxWd > 0 ? `區間共完成 ${maxWd} 項` : '尚無完成紀錄';
 
-    const pendingAll = allEntries.filter(e => !e.isCompleted);
-    const pendingEl = document.getElementById('wlKpiPending');
-    if (pendingEl) pendingEl.textContent = pendingAll.length;
+    const todoPendingCount = (state.todos || []).filter(t => t.status !== 'completed').length;
+    const futureEventsCount = (state.events || []).filter(e => !e.archived && getEventEndDate(e) >= today).length;
+    const todoPendingEl = document.getElementById('wlKpiTodoPending');
+    const futureEventsEl = document.getElementById('wlKpiFutureEvents');
+    if (todoPendingEl) todoPendingEl.textContent = todoPendingCount;
+    if (futureEventsEl) futureEventsEl.textContent = futureEventsCount;
+
+    // 目標教學進度卡選單與剩餘天數計算
+    const targetSelectEl = document.getElementById('wlTargetPlanSelect');
+    const targetDaysEl = document.getElementById('wlKpiTargetDays');
+    const targetSubEl = document.getElementById('wlKpiTargetSub');
+    if (targetSelectEl && targetDaysEl && targetSubEl) {
+      const scheduledOptions = [];
+      state.teaching.classes.forEach(cls => {
+        (cls.items || []).forEach(item => {
+          if (!item.location || item.location.type !== 'cell') return;
+          const info = getSlotDateInfo(cls, item.location.week, item.location.period);
+          if (!info.date) return;
+          scheduledOptions.push({
+            id: item.id,
+            clsName: cls.name,
+            week: item.location.week,
+            period: item.location.period,
+            date: info.date,
+            shortDate: info.shortDate,
+            name: item.name || '未命名進度',
+            completed: !!item.completed
+          });
+        });
+      });
+      scheduledOptions.sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period);
+
+      const savedId = state.teaching.targetPlanId || '';
+      const validId = scheduledOptions.some(o => o.id === savedId) ? savedId : '';
+      if (savedId && !validId) {
+        state.teaching.targetPlanId = '';
+      }
+
+      const placeholderText = scheduledOptions.length > 0
+        ? '請選擇目標進度卡...'
+        : '（尚無已設定日期的排課項目）';
+      targetSelectEl.innerHTML = `<option value="">${placeholderText}</option>` +
+        scheduledOptions.map(o =>
+          `<option value="${o.id}">${escapeHtml(o.clsName)}｜W${o.week}-第${o.period}節 (${o.shortDate}) ${escapeHtml(o.name)}${o.completed ? ' ✓' : ''}</option>`
+        ).join('');
+      targetSelectEl.value = validId;
+
+      const selectedTarget = scheduledOptions.find(o => o.id === validId);
+      targetDaysEl.classList.remove('is-today', 'is-past');
+      if (!selectedTarget) {
+        targetDaysEl.textContent = '—';
+        targetSubEl.textContent = scheduledOptions.length > 0
+          ? '點上方選單指定目標進度'
+          : '請先於課表設定第一週日期與星期';
+      } else {
+        const leftDays = diffDays(today, selectedTarget.date);
+        if (leftDays > 0) {
+          targetDaysEl.textContent = `剩下 ${leftDays} 天`;
+        } else if (leftDays === 0) {
+          targetDaysEl.textContent = '就是今天';
+          targetDaysEl.classList.add('is-today');
+        } else {
+          targetDaysEl.textContent = `已過 ${Math.abs(leftDays)} 天`;
+          targetDaysEl.classList.add('is-past');
+        }
+        targetSubEl.textContent = `${selectedTarget.clsName}・${selectedTarget.date}（W${selectedTarget.week}-第${selectedTarget.period}節）`;
+      }
+    }
 
     // 繪製圖表
     renderWorklogCharts(allEntries, startStr, endStr);
@@ -8976,6 +9048,11 @@
     });
 
     on('wlExportExcelBtn', 'click', () => exportWorklogExcel(latestFilteredWorklog));
+    on('wlTargetPlanSelect', 'change', (e) => {
+      state.teaching.targetPlanId = e.target.value || '';
+      saveState();
+      renderWorklog();
+    });
   }
 
   // ==================== 啟動渲染（模組錯誤隔離） ====================

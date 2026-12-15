@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="style.css?v=38" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -375,10 +375,27 @@
           <strong id="wlKpiBusyDay" class="wl-kpi-value">—</strong>
           <span id="wlKpiBusyDaySub" class="wl-kpi-sub">依區間完成量統計</span>
         </div>
-        <div class="card wl-kpi-card">
-          <span class="wl-kpi-label">目前未結案總數</span>
-          <strong id="wlKpiPending" class="wl-kpi-value">0</strong>
-          <span id="wlKpiPendingSub" class="wl-kpi-sub">各平台進行中項目</span>
+        <div class="card wl-kpi-card wl-kpi-card-combo">
+          <div class="wl-kpi-split-row">
+            <div class="wl-kpi-mini-stat">
+              <span class="wl-kpi-label">未完成待辦</span>
+              <strong id="wlKpiTodoPending" class="wl-kpi-value-sm">0</strong>
+            </div>
+            <div class="wl-kpi-mini-stat">
+              <span class="wl-kpi-label">未來活動數</span>
+              <strong id="wlKpiFutureEvents" class="wl-kpi-value-sm">0</strong>
+            </div>
+          </div>
+          <div class="wl-kpi-target-box">
+            <div class="wl-kpi-target-head">
+              <span class="wl-kpi-label">距離目標進度</span>
+              <strong id="wlKpiTargetDays" class="wl-target-countdown">—</strong>
+            </div>
+            <select id="wlTargetPlanSelect" class="wl-target-select" aria-label="選擇目標教學進度卡">
+              <option value="">選擇目標進度卡...</option>
+            </select>
+            <span id="wlKpiTargetSub" class="wl-kpi-sub">請選擇已排定日期的進度卡</span>
+          </div>
         </div>
       </div>
 
@@ -1641,6 +1658,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=53"></script>
+  <script src="script.js?v=54"></script>
 </body>
 </html>

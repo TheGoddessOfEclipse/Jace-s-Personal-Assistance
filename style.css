@@ -6614,3 +6614,66 @@ input[type="date"] {
     width: auto;
   }
 }
+
+/* ==================== 工作紀錄平台：第 4 張複合數據卡（待辦/活動數 ＋ 目標進度倒數） ==================== */
+.wl-kpi-card-combo {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wl-kpi-split-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.wl-kpi-mini-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wl-kpi-value-sm {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+.wl-kpi-target-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wl-kpi-target-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.wl-target-countdown {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--terracotta);
+  white-space: nowrap;
+}
+
+.wl-target-countdown.is-today {
+  color: var(--accent);
+}
+
+.wl-target-countdown.is-past {
+  color: var(--ink-muted);
+}
+
+.wl-target-select {
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+  background: var(--bg-soft);
+}
