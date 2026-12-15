@@ -28,7 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 5;
+  const SCHEMA_VERSION = 6;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -282,6 +282,7 @@
   function duplicateTeachingItemToStaging(cls, item) {
     if (!cls || !item) return;
     cls.items.push({
+      createdAt: getTodayStr(),
       id: uid('plan'),
       name: item.name,
       type: item.type || '',
@@ -324,6 +325,7 @@
     const today = getTodayStr();
     const spanDays = Math.max(0, diffDays(evt.date, getEventEndDate(evt)));
     const newEvt = {
+      createdAt: getTodayStr(),
       id: uid('evt'),
       name: evt.name,
       sourceId: evt.sourceId || (state.sources[0] ? state.sources[0].id : ''),
@@ -374,6 +376,7 @@
             desc: item.desc || '',
             completed: !!item.completed,
             completedAt: item.completedAt || null,
+            createdAt: item.createdAt || '',
             dismissedDate: item.dismissedDate || null,
             location: item.location || { type: 'staging' }
           }))
@@ -516,6 +519,7 @@
       location: e.location || '',
       note: e.note || '',
       archived: !!e.archived,
+      createdAt: e.createdAt || '',
       archivedAt: e.archivedAt || null,
       dismissedDate: e.dismissedDate || null,
       snoozeUntil: e.snoozeUntil || null
@@ -762,6 +766,7 @@
       p.classList.toggle('active', p.id === `tab-${tabName}`);
     });
     if (tabName === 'briefing') renderBriefing();
+    if (tabName === 'worklog') renderWorklog();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1289,9 +1294,12 @@
       b.classList.toggle('active', b.dataset.briefingView === currentBriefingView);
     });
     const isHistory = currentBriefingView === 'history';
-    document.getElementById('briefingTodayWrap').classList.toggle('hidden', isHistory);
-    document.getElementById('briefingHistoryWrap').classList.toggle('hidden', !isHistory);
-    document.getElementById('briefingHistoryFilters').classList.toggle('hidden', !isHistory);
+    const todayWrap = document.getElementById('briefingTodayWrap');
+    const histWrap = document.getElementById('briefingHistoryWrap');
+    const histFilters = document.getElementById('briefingHistoryFilters');
+    if (todayWrap) todayWrap.classList.toggle('hidden', isHistory);
+    if (histWrap) histWrap.classList.toggle('hidden', !isHistory);
+    if (histFilters) histFilters.classList.toggle('hidden', !isHistory);
   }
 
   function openPlanResolveModal(cls, item) {
@@ -1518,6 +1526,7 @@
 
   function renderBriefingHistory() {
     const today = getTodayStr();
+    if (!document.getElementById('briefingHistoryList')) return;
     const filterType = document.getElementById('briefingHistoryFilterType').value;
     const keyword = document.getElementById('briefingHistorySearch').value.trim().toLowerCase();
 
@@ -2327,6 +2336,7 @@
 
     itemsToCopy.forEach(item => {
       targetCls.items.push({
+        createdAt: getTodayStr(),
         id: uid('plan'),
         name: item.name,
         type: item.type || '',
@@ -2683,6 +2693,7 @@
       }
       const resolved = resolveTeachingTypeById(typeSelectEl ? typeSelectEl.value : '');
       cls.items.push({
+        createdAt: getTodayStr(),
         id: uid('plan'),
         name,
         type: resolved.name,
@@ -4532,7 +4543,7 @@
   function renderSourceOptions() {
     renderAllSourcePickers();
 
-    ['todoFilterSource', 'eventFilterSource', 'noteFilterSource'].forEach(selId => {
+    ['todoFilterSource', 'eventFilterSource', 'noteFilterSource', 'wlFilterSource'].forEach(selId => {
       const filterSel = document.getElementById(selId);
       if (!filterSel) return;
       const prevFilter = filterSel.value;
@@ -4663,7 +4674,8 @@
     const historyAll = state.todos.filter(t => t.status === 'completed');
 
     document.getElementById('todoActiveCount').textContent = activeAll.length;
-    document.getElementById('todoHistoryCount').textContent = historyAll.length;
+    const histCountEl = document.getElementById('todoHistoryCount');
+    if (histCountEl) histCountEl.textContent = historyAll.length;
 
     const matchSearch = (t) => {
       if (filterSource !== 'all' && t.sourceId !== filterSource) return false;
@@ -4784,6 +4796,7 @@
 
     const historyFiltered = historyAll.filter(matchSearch);
     const historyContainer = document.getElementById('todoHistoryList');
+    if (!historyContainer) return;
     historyContainer.innerHTML = '';
 
     if (historyFiltered.length === 0) {
@@ -4954,6 +4967,7 @@
       const remindDate = (remindEl && remindEl.value) ? remindEl.value : addDays(dateEl.value, -7);
 
       state.events.push({
+        createdAt: getTodayStr(),
         id: uid('evt'),
         name,
         sourceId: document.getElementById('eventSource').value || (state.sources[0] ? state.sources[0].id : ''),
@@ -5097,7 +5111,8 @@
       .sort((a, b) => getEventEndDate(b).localeCompare(getEventEndDate(a)));
 
     document.getElementById('eventUpcomingCount').textContent = upcomingAll.length;
-    document.getElementById('eventHistoryCount').textContent = historyAll.length;
+    const evtHistCountEl = document.getElementById('eventHistoryCount');
+    if (evtHistCountEl) evtHistCountEl.textContent = historyAll.length;
 
     const hasActiveReminder = upcomingAll.some(
       e => e.dismissedDate !== today && (!e.snoozeUntil || today >= e.snoozeUntil) && today >= e.remindDate && today <= getEventEndDate(e)
@@ -5118,6 +5133,7 @@
 
     const renderList = (items, containerId, isPast) => {
       const container = document.getElementById(containerId);
+      if (!container) return;
       container.innerHTML = '';
       const filtered = items.filter(matchSearch);
 
@@ -8479,6 +8495,489 @@
     });
   }
 
+// ==================== 第五部分：工作紀錄平台（統一歷史紀錄與統計圖表） ====================
+  let wlRangeMode = 'month'; // 'week' | 'month' | 'quarter' | 'all' | 'custom'
+  let wlTrendGranularity = 'week'; // 'week' | 'month'
+  let wlCharts = { trend: null, weekday: null, source: null };
+
+  function setWorklogRangeDates(mode) {
+    wlRangeMode = mode;
+    const today = getTodayStr();
+    const startEl = document.getElementById('wlDateStart');
+    const endEl = document.getElementById('wlDateEnd');
+    if (!startEl || !endEl) return;
+
+    if (mode === 'week') {
+      startEl.value = getWeekMonday(today);
+      endEl.value = today;
+    } else if (mode === 'month') {
+      startEl.value = `${today.slice(0, 7)}-01`;
+      endEl.value = today;
+    } else if (mode === 'quarter') {
+      startEl.value = addDays(today, -89);
+      endEl.value = today;
+    } else if (mode === 'all') {
+      startEl.value = '';
+      endEl.value = '';
+    }
+
+    document.querySelectorAll('[data-wl-range]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.wlRange === mode);
+    });
+  }
+
+  function collectWorklogEntries() {
+    const today = getTodayStr();
+    const entries = [];
+    const teachingColor = getTeachingBriefingColor();
+
+    // 1. 教學進度
+    state.teaching.classes.forEach(cls => {
+      (cls.items || []).forEach(item => {
+        const locText = item.location && item.location.type === 'cell'
+          ? `${cls.name}・W${item.location.week}-第${item.location.period}節`
+          : `${cls.name}・待排區`;
+        const isDone = !!item.completed;
+        entries.push({
+          platform: 'teaching',
+          platformLabel: '教學進度',
+          sourceId: '__TEACHING__',
+          sourceName: '教學進度',
+          sourceColor: teachingColor,
+          title: item.name || '未命名進度',
+          sub: [locText, item.type ? `屬性：${item.type}` : '', item.desc ? `備註：${item.desc}` : ''].filter(Boolean).join('｜'),
+          createdAt: item.createdAt || '',
+          completedAt: isDone ? (item.completedAt || '') : '',
+          isCompleted: isDone,
+          searchText: `${cls.name} ${item.name} ${item.type || ''} ${item.desc || ''}`.toLowerCase(),
+          ref: { cls, item }
+        });
+      });
+    });
+
+    // 2. 待辦事項
+    (state.todos || []).forEach(todo => {
+      const src = getSourceById(todo.sourceId);
+      const isDone = todo.status === 'completed';
+      entries.push({
+        platform: 'todo',
+        platformLabel: '待辦',
+        sourceId: todo.sourceId,
+        sourceName: src.name,
+        sourceColor: src.color,
+        title: todo.title || '未命名待辦',
+        sub: [todo.content || '', todo.note ? `備註：${todo.note}` : ''].filter(Boolean).join('｜'),
+        createdAt: todo.date || '',
+        completedAt: isDone ? (todo.completedAt || '') : '',
+        isCompleted: isDone,
+        searchText: `${src.name} ${todo.title} ${todo.content || ''} ${todo.note || ''}`.toLowerCase(),
+        ref: { todo }
+      });
+    });
+
+    // 3. 活動提醒
+    (state.events || []).forEach(evt => {
+      const src = getSourceById(evt.sourceId);
+      const endDate = getEventEndDate(evt);
+      const isDone = !!evt.archived || endDate < today;
+      const doneDate = evt.archived ? (evt.archivedAt || endDate) : (endDate < today ? endDate : '');
+      entries.push({
+        platform: 'event',
+        platformLabel: '活動',
+        sourceId: evt.sourceId,
+        sourceName: src.name,
+        sourceColor: src.color,
+        title: evt.name || '未命名活動',
+        sub: [
+          `活動日：${formatEventDateRange(evt)}`,
+          evt.time ? `時間：${evt.time}` : '',
+          evt.location ? `地點：${evt.location}` : '',
+          evt.note ? `備註：${evt.note}` : ''
+        ].filter(Boolean).join('｜'),
+        createdAt: evt.createdAt || '',
+        completedAt: isDone ? doneDate : '',
+        isCompleted: isDone,
+        canRestore: !!evt.archived && endDate >= today,
+        searchText: `${src.name} ${evt.name} ${evt.location || ''} ${evt.time || ''} ${evt.note || ''}`.toLowerCase(),
+        ref: { evt }
+      });
+    });
+
+    return entries;
+  }
+
+  function calcDurationDays(createdAt, completedAt) {
+    if (!createdAt || !completedAt) return null;
+    const d = diffDays(createdAt, completedAt);
+    return Number.isFinite(d) && d >= 0 ? d : null;
+  }
+
+  function formatDurationLabel(days) {
+    if (days === null || days === undefined) return '—';
+    if (days === 0) return '當天完成';
+    return `${days} 天`;
+  }
+
+  function isDateInRange(dateStr, startStr, endStr) {
+    if (!dateStr) return false;
+    if (startStr && dateStr < startStr) return false;
+    if (endStr && dateStr > endStr) return false;
+    return true;
+  }
+
+  function renderWorklogCharts(allEntries, startStr, endStr) {
+    if (typeof Chart === 'undefined') return;
+
+    const bucketKey = (dateStr) => {
+      if (!dateStr) return '';
+      if (wlTrendGranularity === 'month') return dateStr.slice(0, 7);
+      const mon = getWeekMonday(dateStr);
+      return mon ? mon.slice(5) : '';
+    };
+
+    const bucketMap = new Map();
+    const ensureBucket = (key) => {
+      if (!bucketMap.has(key)) bucketMap.set(key, { created: 0, completed: 0 });
+      return bucketMap.get(key);
+    };
+
+    const weekdayCreated = [0, 0, 0, 0, 0, 0, 0]; // 週一=0 ... 週日=6
+    const weekdayCompleted = [0, 0, 0, 0, 0, 0, 0];
+    const sourceCounts = new Map();
+
+    allEntries.forEach(e => {
+      if (e.createdAt && isDateInRange(e.createdAt, startStr, endStr)) {
+        const bk = bucketKey(e.createdAt);
+        if (bk) ensureBucket(bk).created += 1;
+        const [y, m, d] = e.createdAt.split('-').map(Number);
+        const wd = (new Date(y, m - 1, d).getDay() + 6) % 7;
+        weekdayCreated[wd] += 1;
+      }
+      if (e.isCompleted && e.completedAt && isDateInRange(e.completedAt, startStr, endStr)) {
+        const bk = bucketKey(e.completedAt);
+        if (bk) ensureBucket(bk).completed += 1;
+        const [y, m, d] = e.completedAt.split('-').map(Number);
+        const wd = (new Date(y, m - 1, d).getDay() + 6) % 7;
+        weekdayCompleted[wd] += 1;
+
+        const key = e.sourceName;
+        const prev = sourceCounts.get(key) || { count: 0, color: e.sourceColor };
+        prev.count += 1;
+        sourceCounts.set(key, prev);
+      }
+    });
+
+    const sortedKeys = Array.from(bucketMap.keys()).sort();
+    const createdSeries = sortedKeys.map(k => bucketMap.get(k).created);
+    const completedSeries = sortedKeys.map(k => bucketMap.get(k).completed);
+
+    // 1. 趨勢圖
+    const trendCtx = document.getElementById('wlTrendChart');
+    if (trendCtx) {
+      if (wlCharts.trend) wlCharts.trend.destroy();
+      wlCharts.trend = new Chart(trendCtx, {
+        type: 'bar',
+        data: {
+          labels: sortedKeys.length ? sortedKeys : ['無紀錄'],
+          datasets: [
+            { label: '成立數', data: sortedKeys.length ? createdSeries : [0], backgroundColor: '#C9D6DF', borderRadius: 4 },
+            { label: '完成數', data: sortedKeys.length ? completedSeries : [0], backgroundColor: '#5B6E5C', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top' } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    // 2. 平日忙碌度分布
+    const wdCtx = document.getElementById('wlWeekdayChart');
+    if (wdCtx) {
+      if (wlCharts.weekday) wlCharts.weekday.destroy();
+      wlCharts.weekday = new Chart(wdCtx, {
+        type: 'bar',
+        data: {
+          labels: ['週一', '週二', '週三', '週四', '週五', '週六', '週日'],
+          datasets: [
+            { label: '成立', data: weekdayCreated, backgroundColor: '#D6B89A', borderRadius: 4 },
+            { label: '完成', data: weekdayCompleted, backgroundColor: '#5B6E5C', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top' } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    // 3. 業務來源佔比
+    const srcCtx = document.getElementById('wlSourceChart');
+    if (srcCtx) {
+      if (wlCharts.source) wlCharts.source.destroy();
+      const srcEntries = Array.from(sourceCounts.entries());
+      wlCharts.source = new Chart(srcCtx, {
+        type: 'doughnut',
+        data: {
+          labels: srcEntries.length ? srcEntries.map(([name]) => name) : ['尚無完成紀錄'],
+          datasets: [{
+            data: srcEntries.length ? srcEntries.map(([, v]) => v.count) : [1],
+            backgroundColor: srcEntries.length ? srcEntries.map(([, v]) => v.color) : ['#E6E0D6'],
+            borderWidth: 2,
+            borderColor: '#FFFFFF'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'right' } }
+        }
+      });
+    }
+
+    // 4. 近 16 週完成熱力圖
+    const hmWrap = document.getElementById('wlHeatmapWrap');
+    if (hmWrap) {
+      const dayMap = new Map();
+      allEntries.forEach(e => {
+        if (e.isCompleted && e.completedAt) {
+          dayMap.set(e.completedAt, (dayMap.get(e.completedAt) || 0) + 1);
+        }
+      });
+      const today = getTodayStr();
+      const totalDays = 16 * 7;
+      const startDay = addDays(today, -(totalDays - 1));
+      const grid = document.createElement('div');
+      grid.className = 'wl-heatmap-grid';
+      for (let i = 0; i < totalDays; i++) {
+        const dStr = addDays(startDay, i);
+        const cnt = dayMap.get(dStr) || 0;
+        const lv = cnt === 0 ? 0 : cnt === 1 ? 1 : cnt <= 3 ? 2 : cnt <= 5 ? 3 : 4;
+        const cell = document.createElement('span');
+        cell.className = `wl-hm-cell lv-${lv}`;
+        cell.title = `${dStr}：完成 ${cnt} 項`;
+        grid.appendChild(cell);
+      }
+      hmWrap.innerHTML = '';
+      hmWrap.appendChild(grid);
+    }
+  }
+
+  function exportWorklogExcel(filteredEntries) {
+    if (!filteredEntries.length) return showToast('目前篩選條件下沒有可匯出的紀錄');
+    const rows = [['平台', '來源', '狀態', '項目主旨', '說明／備註', '成立時間', '完成／歸檔時間', '歷經時長']];
+    filteredEntries.forEach(e => {
+      const dur = calcDurationDays(e.createdAt, e.completedAt);
+      rows.push([
+        e.platformLabel,
+        e.sourceName,
+        e.isCompleted ? '已完成／歸檔' : '進行中',
+        e.title,
+        e.sub,
+        e.createdAt || '—',
+        e.completedAt || '—',
+        formatDurationLabel(dur)
+      ]);
+    });
+    const fileName = `工作紀錄報表_${getTodayStr()}`;
+    if (typeof XLSX !== 'undefined' && XLSX.utils) {
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 14 }, { wch: 10 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '工作紀錄');
+      XLSX.writeFile(wb, `${fileName}.xlsx`);
+      showToast(`已匯出「${fileName}.xlsx」`);
+    }
+  }
+
+  let latestFilteredWorklog = [];
+
+  function renderWorklog() {
+    const tbody = document.getElementById('wlTableBody');
+    if (!tbody) return;
+
+    const startStr = document.getElementById('wlDateStart')?.value || '';
+    const endStr = document.getElementById('wlDateEnd')?.value || '';
+    const statusFilter = document.getElementById('wlFilterStatus')?.value || 'completed';
+    const platformFilter = document.getElementById('wlFilterPlatform')?.value || 'all';
+    const sourceFilter = document.getElementById('wlFilterSource')?.value || 'all';
+    const keyword = (document.getElementById('wlSearchInput')?.value || '').trim().toLowerCase();
+
+    const allEntries = collectWorklogEntries();
+
+    // KPI 計算
+    const completedInRange = allEntries.filter(e => e.isCompleted && (
+      (!startStr && !endStr) || isDateInRange(e.completedAt, startStr, endStr)
+    ));
+    const tCnt = completedInRange.filter(e => e.platform === 'teaching').length;
+    const oCnt = completedInRange.filter(e => e.platform === 'todo').length;
+    const eCnt = completedInRange.filter(e => e.platform === 'event').length;
+
+    const kpiCompEl = document.getElementById('wlKpiCompleted');
+    const kpiCompSubEl = document.getElementById('wlKpiCompletedSub');
+    if (kpiCompEl) kpiCompEl.textContent = completedInRange.length;
+    if (kpiCompSubEl) kpiCompSubEl.textContent = `教學 ${tCnt}｜待辦 ${oCnt}｜活動 ${eCnt}`;
+
+    const durations = completedInRange
+      .map(e => calcDurationDays(e.createdAt, e.completedAt))
+      .filter(d => d !== null);
+    const avgDaysEl = document.getElementById('wlKpiAvgDays');
+    if (avgDaysEl) {
+      avgDaysEl.textContent = durations.length
+        ? `${(durations.reduce((a, b) => a + b, 0) / durations.length).toFixed(1)} 天`
+        : '—';
+    }
+
+    const wdCounts = [0, 0, 0, 0, 0, 0, 0];
+    completedInRange.forEach(e => {
+      if (!e.completedAt) return;
+      const [y, m, d] = e.completedAt.split('-').map(Number);
+      wdCounts[(new Date(y, m - 1, d).getDay() + 6) % 7] += 1;
+    });
+    const maxWd = Math.max(...wdCounts);
+    const wdLabels = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+    const busyEl = document.getElementById('wlKpiBusyDay');
+    const busySubEl = document.getElementById('wlKpiBusyDaySub');
+    if (busyEl) busyEl.textContent = maxWd > 0 ? wdLabels[wdCounts.indexOf(maxWd)] : '—';
+    if (busySubEl) busySubEl.textContent = maxWd > 0 ? `區間共完成 ${maxWd} 項` : '尚無完成紀錄';
+
+    const pendingAll = allEntries.filter(e => !e.isCompleted);
+    const pendingEl = document.getElementById('wlKpiPending');
+    if (pendingEl) pendingEl.textContent = pendingAll.length;
+
+    // 繪製圖表
+    renderWorklogCharts(allEntries, startStr, endStr);
+
+    // 篩選明細表
+    const filtered = allEntries.filter(e => {
+      if (statusFilter === 'completed' && !e.isCompleted) return false;
+      if (statusFilter === 'active' && e.isCompleted) return false;
+      if (platformFilter !== 'all' && e.platform !== platformFilter) return false;
+      if (sourceFilter !== 'all' && e.sourceId !== sourceFilter) return false;
+      if (startStr || endStr) {
+        const refDate = e.isCompleted ? e.completedAt : e.createdAt;
+        if (refDate && !isDateInRange(refDate, startStr, endStr)) return false;
+        if (!refDate) return false;
+      }
+      if (keyword && !e.searchText.includes(keyword)) return false;
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      const da = (a.completedAt || a.createdAt || '0000-00-00');
+      const db = (b.completedAt || b.createdAt || '0000-00-00');
+      return db.localeCompare(da);
+    });
+
+    latestFilteredWorklog = filtered;
+    const totalEl = document.getElementById('wlTotalCount');
+    if (totalEl) totalEl.textContent = filtered.length;
+
+    tbody.innerHTML = '';
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">目前篩選條件下沒有工作紀錄。</td></tr>';
+      return;
+    }
+
+    filtered.forEach(e => {
+      const tr = document.createElement('tr');
+      const dur = e.isCompleted ? calcDurationDays(e.createdAt, e.completedAt) : null;
+      const canRestore = e.isCompleted && (e.platform !== 'event' || e.canRestore);
+
+      tr.innerHTML = `
+        <td>
+          <span class="source-badge" style="background:${e.sourceColor};color:${getContrastColor(e.sourceColor)}">${escapeHtml(e.sourceName)}</span>
+          ${e.platform !== 'teaching' ? `<span class="origin-tag origin-${e.platform}" style="margin-left:4px;">${e.platformLabel}</span>` : ''}
+        </td>
+        <td>
+          <div class="wl-entry-title">
+            ${escapeHtml(e.title)}
+            ${!e.isCompleted ? '<span class="wl-status-active-pill">進行中</span>' : ''}
+          </div>
+          ${e.sub ? `<div class="wl-entry-sub">${escapeHtml(e.sub)}</div>` : ''}
+        </td>
+        <td>${escapeHtml(e.createdAt || '—')}</td>
+        <td>${escapeHtml(e.completedAt || '—')}</td>
+        <td><span class="wl-duration-pill">${formatDurationLabel(dur)}</span></td>
+        <td>
+          <div class="wl-row-actions">
+            <button type="button" class="text-btn" data-wl-copy>建立副本</button>
+            ${canRestore ? '<button type="button" class="text-btn" data-wl-restore>復原</button>' : ''}
+          </div>
+        </td>
+      `;
+
+      tr.querySelector('[data-wl-copy]').addEventListener('click', () => {
+        if (e.platform === 'teaching') duplicateTeachingItemToStaging(e.ref.cls, e.ref.item);
+        else if (e.platform === 'todo') duplicateTodoItem(e.ref.todo);
+        else if (e.platform === 'event') duplicateEventItem(e.ref.evt);
+      });
+
+      const restoreBtn = tr.querySelector('[data-wl-restore]');
+      if (restoreBtn) {
+        restoreBtn.addEventListener('click', () => {
+          if (e.platform === 'teaching') {
+            e.ref.item.completed = false;
+            e.ref.item.completedAt = null;
+          } else if (e.platform === 'todo') {
+            e.ref.todo.status = 'not_started';
+            e.ref.todo.completedAt = null;
+            e.ref.todo.todayDoneDate = null;
+          } else if (e.platform === 'event') {
+            e.ref.evt.archived = false;
+            e.ref.evt.archivedAt = null;
+            e.ref.evt.dismissedDate = null;
+            e.ref.evt.snoozeUntil = null;
+          }
+          saveState();
+          renderAll();
+          showToast(`已復原「${e.title}」`);
+        });
+      }
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function initWorklog() {
+    setWorklogRangeDates('month');
+
+    document.querySelectorAll('[data-wl-range]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setWorklogRangeDates(btn.dataset.wlRange);
+        renderWorklog();
+      });
+    });
+
+    ['wlDateStart', 'wlDateEnd'].forEach(id => {
+      on(id, 'change', () => {
+        wlRangeMode = 'custom';
+        document.querySelectorAll('[data-wl-range]').forEach(b => b.classList.remove('active'));
+        renderWorklog();
+      });
+    });
+
+    document.querySelectorAll('[data-wl-gran]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        wlTrendGranularity = btn.dataset.wlGran;
+        document.querySelectorAll('[data-wl-gran]').forEach(b => {
+          b.classList.toggle('active-toggle', b.dataset.wlGran === wlTrendGranularity);
+        });
+        renderWorklog();
+      });
+    });
+
+    ['wlFilterStatus', 'wlFilterPlatform', 'wlFilterSource', 'wlSearchInput'].forEach(id => {
+      on(id, 'input', renderWorklog);
+    });
+
+    on('wlExportExcelBtn', 'click', () => exportWorklogExcel(latestFilteredWorklog));
+  }
+
   // ==================== 啟動渲染（模組錯誤隔離） ====================
   function safeRun(label, fn) {
     try {
@@ -8496,6 +8995,7 @@
     safeRun('活動提醒平台', renderEvents);
     safeRun('線上筆記本', renderNotes);
     safeRun('今日簡報', renderBriefing);
+    safeRun('工作紀錄平台', renderWorklog);
   }
 
   initHeader();
@@ -8507,5 +9007,6 @@
   initEvents();
   initNotes();
   initGradebook();
+  initWorklog();
   initFirebaseAuth();
 })();

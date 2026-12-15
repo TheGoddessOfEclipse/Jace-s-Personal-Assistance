@@ -7,8 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=36" />
+  <link rel="stylesheet" href="style.css?v=37" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <!-- Google 登入閘門 -->
@@ -70,6 +71,9 @@
       <button type="button" class="nav-tab" data-tab="note">
         <span class="tab-num">04</span> 線上筆記本
       </button>
+      <button type="button" class="nav-tab" data-tab="worklog">
+        <span class="tab-num">05</span> 工作紀錄平台
+      </button>
     </nav>
   </header>
 
@@ -111,38 +115,16 @@
       <!-- 單一整合條列清單 ＋ 綜合歷史紀錄 -->
       <article class="card briefing-unified-card">
         <div class="briefing-unified-head">
-          <h2>Today's Briefing</h2>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <h2>Today's Briefing</h2>
+            <span id="briefingTodayCount" class="count-pill">0</span>
+          </div>
+          <button type="button" class="btn-ghost-sm" data-jump-tab="worklog">📊 查看工作紀錄</button>
         </div>
 
-        <div class="list-controls">
-          <div class="sub-tabs">
-            <button type="button" class="sub-tab active" data-briefing-view="today">
-              今日重點 <span id="briefingTodayCount" class="count-pill">0</span>
-            </button>
-            <button type="button" class="sub-tab" data-briefing-view="history">
-              綜合歷史紀錄 <span id="briefingHistoryCount" class="count-pill">0</span>
-            </button>
-          </div>
-          <div id="briefingHistoryFilters" class="filters hidden">
-            <select id="briefingHistoryFilterType">
-              <option value="all">全部平台</option>
-              <option value="teaching">教學進度平台</option>
-              <option value="todo">待辦事項平台</option>
-              <option value="event">活動提醒平台</option>
-            </select>
-            <input type="text" id="briefingHistorySearch" placeholder="搜尋歷史紀錄..." />
-          </div>
-        </div>
-
-        <!-- 今日重點視圖 -->
         <div id="briefingTodayWrap">
           <ul id="briefingUnifiedList" class="unified-list"></ul>
           <div id="briefingTodoHiddenHint" class="briefing-footnote hidden"></div>
-        </div>
-
-        <!-- 綜合歷史紀錄視圖 -->
-        <div id="briefingHistoryWrap" class="hidden">
-          <ul id="briefingHistoryList" class="unified-list"></ul>
         </div>
       </article>
     </section>
@@ -254,17 +236,12 @@
       <div class="card">
         <div class="list-controls">
           <div class="sub-tabs">
-            <button type="button" class="sub-tab active" data-todo-view="active">
-              進行中 <span id="todoActiveCount" class="count-pill">0</span>
-            </button>
-            <button type="button" class="sub-tab" data-todo-view="history">
-              歷史備查 <span id="todoHistoryCount" class="count-pill">0</span>
-            </button>
+            <span class="sub-tab active">進行中 <span id="todoActiveCount" class="count-pill">0</span></span>
           </div>
+          <button type="button" class="btn-ghost-sm" data-jump-tab="worklog">📊 歷史紀錄已移至工作紀錄平台</button>
         </div>
 
         <div id="todoActiveList" class="item-list"></div>
-        <div id="todoHistoryList" class="item-list hidden"></div>
       </div>
     </section>
 
@@ -309,12 +286,7 @@
       <div class="card">
         <div class="list-controls">
           <div class="sub-tabs">
-            <button type="button" class="sub-tab active" data-event-view="upcoming">
-              即將到來 <span id="eventUpcomingCount" class="count-pill">0</span>
-            </button>
-            <button type="button" class="sub-tab" data-event-view="history">
-              歷史備查 <span id="eventHistoryCount" class="count-pill">0</span>
-            </button>
+            <span class="sub-tab active">即將到來 <span id="eventUpcomingCount" class="count-pill">0</span></span>
           </div>
           <div class="filters">
             <select id="eventFilterSource" aria-label="篩選活動來源">
@@ -323,10 +295,9 @@
             <input type="text" id="eventSearchInput" placeholder="搜尋活動名稱或地點..." />
           </div>
         </div>
-        <p class="hint small-hint">※ 發生日期已過期、或於首頁勾選「已處理」的活動，皆會歸檔至「歷史備查」。</p>
+        <p class="hint small-hint">※ 發生日期已過期、或於首頁勾選「已處理」的活動，皆會歸檔至「05 工作紀錄平台」（小日曆仍可查看過往活動）。</p>
 
         <div id="eventUpcomingList" class="item-list"></div>
-        <div id="eventHistoryList" class="item-list hidden"></div>
       </div>
     </section>
     <!-- ==================== 第四部分：線上筆記本 ==================== -->
@@ -357,6 +328,148 @@
       </div>
 
       <div id="noteList" class="note-grid"></div>
+    </section>
+
+    <!-- ==================== 第五部分：工作紀錄平台 ==================== -->
+    <section id="tab-worklog" class="tab-panel">
+      <div class="card wl-toolbar-card">
+        <div class="wl-toolbar-head">
+          <div class="wl-toolbar-title">
+            <h2>工作紀錄平台</h2>
+            <span id="wlTotalCount" class="count-pill">0</span>
+          </div>
+          <div class="wl-toolbar-actions">
+            <button type="button" id="wlExportExcelBtn" class="btn-ghost-sm">📤 匯出 Excel</button>
+          </div>
+        </div>
+
+        <div class="wl-range-bar">
+          <div class="wl-range-pills" role="group" aria-label="快速時間區間">
+            <button type="button" class="wl-range-btn" data-wl-range="week">本週</button>
+            <button type="button" class="wl-range-btn active" data-wl-range="month">本月</button>
+            <button type="button" class="wl-range-btn" data-wl-range="quarter">近三個月</button>
+            <button type="button" class="wl-range-btn" data-wl-range="all">全部時間</button>
+          </div>
+          <div class="wl-date-inputs">
+            <input type="date" id="wlDateStart" aria-label="開始日期" />
+            <span class="wl-date-sep">～</span>
+            <input type="date" id="wlDateEnd" aria-label="結束日期" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 關鍵數據卡 -->
+      <div class="wl-kpi-grid">
+        <div class="card wl-kpi-card">
+          <span class="wl-kpi-label">區間完成總數</span>
+          <strong id="wlKpiCompleted" class="wl-kpi-value">0</strong>
+          <span id="wlKpiCompletedSub" class="wl-kpi-sub">教學 0｜待辦 0｜活動 0</span>
+        </div>
+        <div class="card wl-kpi-card">
+          <span class="wl-kpi-label">平均處理時長</span>
+          <strong id="wlKpiAvgDays" class="wl-kpi-value">—</strong>
+          <span class="wl-kpi-sub">含成立與完成日之紀錄</span>
+        </div>
+        <div class="card wl-kpi-card">
+          <span class="wl-kpi-label">最忙碌星期</span>
+          <strong id="wlKpiBusyDay" class="wl-kpi-value">—</strong>
+          <span id="wlKpiBusyDaySub" class="wl-kpi-sub">依區間完成量統計</span>
+        </div>
+        <div class="card wl-kpi-card">
+          <span class="wl-kpi-label">目前未結案總數</span>
+          <strong id="wlKpiPending" class="wl-kpi-value">0</strong>
+          <span id="wlKpiPendingSub" class="wl-kpi-sub">各平台進行中項目</span>
+        </div>
+      </div>
+
+      <!-- 視覺化統計圖表區 -->
+      <div class="wl-charts-grid">
+        <div class="card wl-chart-card wl-chart-wide">
+          <div class="wl-chart-head">
+            <h3>成立 vs. 完成工作數趨勢</h3>
+            <div class="wl-gran-pills">
+              <button type="button" class="btn-ghost-sm active-toggle" data-wl-gran="week">每週</button>
+              <button type="button" class="btn-ghost-sm" data-wl-gran="month">每月</button>
+            </div>
+          </div>
+          <div class="wl-chart-canvas-wrap">
+            <canvas id="wlTrendChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card wl-chart-card">
+          <div class="wl-chart-head">
+            <h3>平日忙碌度分布（週一～週日）</h3>
+          </div>
+          <div class="wl-chart-canvas-wrap">
+            <canvas id="wlWeekdayChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card wl-chart-card">
+          <div class="wl-chart-head">
+            <h3>業務來源佔比</h3>
+          </div>
+          <div class="wl-chart-canvas-wrap">
+            <canvas id="wlSourceChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card wl-chart-card wl-chart-wide">
+          <div class="wl-chart-head">
+            <h3>近 16 週工作完成熱力圖</h3>
+            <div class="wl-heatmap-legend">
+              <span>少</span>
+              <i class="wl-hm-cell lv-0"></i>
+              <i class="wl-hm-cell lv-1"></i>
+              <i class="wl-hm-cell lv-2"></i>
+              <i class="wl-hm-cell lv-3"></i>
+              <i class="wl-hm-cell lv-4"></i>
+              <span>多</span>
+            </div>
+          </div>
+          <div id="wlHeatmapWrap" class="wl-heatmap-wrap"></div>
+        </div>
+      </div>
+
+      <!-- 統一工作紀錄明細表 -->
+      <div class="card wl-table-card">
+        <div class="wl-table-controls">
+          <div class="wl-table-filters">
+            <select id="wlFilterStatus" aria-label="篩選狀態">
+              <option value="completed" selected>已完成／已歸檔</option>
+              <option value="active">進行中</option>
+              <option value="all">全部狀態</option>
+            </select>
+            <select id="wlFilterPlatform" aria-label="篩選平台">
+              <option value="all">全部平台</option>
+              <option value="teaching">教學進度</option>
+              <option value="todo">待辦事項</option>
+              <option value="event">活動提醒</option>
+            </select>
+            <select id="wlFilterSource" aria-label="篩選業務來源">
+              <option value="all">全部來源</option>
+            </select>
+            <input type="text" id="wlSearchInput" placeholder="搜尋主旨、班級、備註或地點..." />
+          </div>
+        </div>
+
+        <div class="wl-table-wrap">
+          <table class="wl-table">
+            <thead>
+              <tr>
+                <th style="width:130px;">平台／來源</th>
+                <th>項目主旨</th>
+                <th style="width:110px;">成立時間</th>
+                <th style="width:110px;">完成／歸檔</th>
+                <th style="width:92px;">歷經時長</th>
+                <th style="width:136px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="wlTableBody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -1528,6 +1641,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=52"></script>
+  <script src="script.js?v=53"></script>
 </body>
 </html>

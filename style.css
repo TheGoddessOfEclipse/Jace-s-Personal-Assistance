@@ -6307,3 +6307,310 @@ input[type="date"] {
 .unified-teaching-group.is-collapsed .utg-groups {
   display: none;
 }
+
+/* ==================== Part 5: 工作紀錄平台（KPI、圖表、熱力圖與統一明細表） ==================== */
+.wl-toolbar-card {
+  padding: 18px 22px;
+  margin-bottom: 16px;
+}
+
+.wl-toolbar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.wl-toolbar-title,
+.wl-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wl-range-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.wl-range-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wl-range-btn {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 5px 13px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  transition: all 0.15s;
+}
+
+.wl-range-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.wl-range-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+  font-weight: 500;
+}
+
+.wl-date-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wl-date-inputs input[type="date"] {
+  width: 142px;
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+}
+
+.wl-date-sep {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* KPI 4 格 */
+.wl-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.wl-kpi-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wl-kpi-label {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.wl-kpi-value {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.25;
+}
+
+.wl-kpi-sub {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+/* 圖表 2 欄 */
+.wl-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.wl-chart-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wl-chart-wide {
+  grid-column: 1 / -1;
+}
+
+.wl-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wl-chart-head h3 {
+  margin-bottom: 0;
+  font-size: 15px;
+}
+
+.wl-gran-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.wl-chart-canvas-wrap {
+  position: relative;
+  height: 240px;
+  width: 100%;
+}
+
+/* 熱力圖 */
+.wl-heatmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.wl-heatmap-wrap {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.wl-heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 15px);
+  grid-auto-flow: column;
+  grid-auto-columns: 15px;
+  gap: 4px;
+  width: max-content;
+}
+
+.wl-hm-cell {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  background: #EFECE6;
+}
+
+.wl-hm-cell.lv-0 { background: #EFECE6; }
+.wl-hm-cell.lv-1 { background: #CFE0CE; }
+.wl-hm-cell.lv-2 { background: #98B899; }
+.wl-hm-cell.lv-3 { background: #6A8E6C; }
+.wl-hm-cell.lv-4 { background: #466148; }
+
+/* 統一明細表 */
+.wl-table-card {
+  padding: 18px 20px;
+}
+
+.wl-table-controls {
+  margin-bottom: 14px;
+}
+
+.wl-table-filters {
+  display: grid;
+  grid-template-columns: 150px 130px 150px 1fr;
+  gap: 8px;
+}
+
+.wl-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.wl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  min-width: 720px;
+}
+
+.wl-table th,
+.wl-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.wl-table thead th {
+  background: var(--bg-soft);
+  color: var(--ink-secondary);
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.wl-table tbody tr:hover {
+  background: #FAF8F3;
+}
+
+.wl-entry-title {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.wl-entry-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.wl-duration-pill {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.wl-status-active-pill {
+  display: inline-block;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #FAF3E3;
+  color: #8C6D2E;
+  border: 1px solid #E6D3A7;
+  margin-left: 6px;
+}
+
+.wl-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .wl-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .wl-charts-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wl-table-filters {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .wl-table-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .wl-date-inputs {
+    width: 100%;
+  }
+
+  .wl-date-inputs input[type="date"] {
+    flex: 1;
+    width: auto;
+  }
+}
