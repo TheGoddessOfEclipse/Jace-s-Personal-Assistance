@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=39" />
+  <link rel="stylesheet" href="style.css?v=42" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -1276,6 +1276,7 @@
         </select>
         <button type="button" id="gbOpenStudentModalBtn" class="btn-ghost-sm">＋ 學生名單</button>
         <button type="button" id="gbAddColumnBtn" class="btn-ghost-sm">＋ 新增成績欄</button>
+        <button type="button" id="gbOpenStatusModalBtn" class="btn-ghost-sm hidden">🎨 狀態管理</button>
         <button type="button" id="gbExportBtn" class="btn-ghost-sm">📤 匯出</button>
         <button type="button" id="closeGradebookBtn" class="btn-primary btn-sm">✕ 關閉</button>
       </div>
@@ -1420,29 +1421,52 @@
   <div id="gbStatusModal" class="modal-backdrop gb-modal-backdrop hidden">
     <div class="modal-card modal-sm">
       <div class="modal-header">
-        <h3>新增作業繳交狀態</h3>
+        <h3>作業繳交狀態與顏色管理</h3>
         <button type="button" class="modal-close" data-close="gbStatusModal">&times;</button>
       </div>
       <div class="modal-body form-stack">
         <div class="field">
           <label for="gbNewStatusInput">新狀態名稱 *</label>
           <div class="gb-status-add-row">
-            <input type="color" id="gbNewStatusColorInput" value="#EDF2F7" title="選擇狀態顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
+            <input type="color" id="gbNewStatusColorInput" value="#E7EDF5" title="自訂狀態顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
             <input type="text" id="gbNewStatusInput" placeholder="例如：補交、請假免交、缺頁" />
             <button type="button" id="gbSaveNewStatusBtn" class="btn-primary">新增</button>
           </div>
+          <div id="gbNewStatusColorPresets" class="color-swatches" style="margin-top:8px;"></div>
           <label class="checkbox-field" style="margin-top:6px;">
             <input type="checkbox" id="gbNewStatusAlertCheck" checked />
             <span>設為此狀態時，學生名字<strong>亮紅燈</strong>提醒</span>
           </label>
         </div>
         <div class="field">
-          <label>目前所有繳交狀態（各班共用，點擊自訂狀態燈號可切換）</label>
+          <label>目前所有繳交狀態（各班共用，點擊色圓可挑預設色或自訂色）</label>
           <div id="gbStatusList" class="gb-status-chip-list"></div>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-ghost" data-close="gbStatusModal">關閉</button>
+        <button type="button" class="btn-primary" data-close="gbStatusModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal：調整單一作業繳交狀態顏色 ==================== -->
+  <div id="gbStatusColorModal" class="modal-backdrop gb-color-modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="gbStatusColorModalTitle">調整狀態代表色</h3>
+        <button type="button" class="modal-close" data-close="gbStatusColorModal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <input type="hidden" id="gbStatusColorTarget" />
+        <p class="hint">點選預設色票，或使用下方自訂顏色：</p>
+        <div id="gbStatusColorSwatches" class="source-color-grid"></div>
+        <div class="source-custom-color-row">
+          <span>自訂其他顏色</span>
+          <input type="color" id="gbStatusCustomColorInput" value="#E7EDF5" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" data-close="gbStatusColorModal">完成</button>
       </div>
     </div>
   </div>
@@ -1659,6 +1683,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=55"></script>
+  <script src="script.js?v=58"></script>
 </body>
 </html>

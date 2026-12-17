@@ -6678,10 +6678,10 @@ input[type="date"] {
   background: var(--bg-soft);
 }
 
-/* ==================== 1. 教學事項方塊統一寬度與跑馬燈效果 ==================== */
-@keyframes chipMarquee {
-  0%, 18% { transform: translateX(0); }
-  82%, 100% { transform: translateX(calc(-100% + 136px)); }
+/* ==================== 1. 教學事項方塊統一寬度與無縫往左跑馬燈 ==================== */
+@keyframes chipMarqueeLoop {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
 }
 
 .drop-cell .plan-chip,
@@ -6714,18 +6714,48 @@ input[type="date"] {
   flex: 1;
 }
 
-.drop-cell .plan-chip .chip-name-inner {
+.drop-cell .plan-chip .chip-name-inner,
+.drop-cell .plan-chip .chip-desc-inner {
   display: inline-block;
   white-space: nowrap;
 }
 
-.drop-cell .plan-chip .chip-name-marquee.is-overflowing .chip-name-inner {
-  animation: chipMarquee 6.5s linear infinite alternate;
+.drop-cell .plan-chip .chip-name-marquee.is-overflowing .chip-name-inner,
+.drop-cell .plan-chip .chip-desc.is-overflowing .chip-desc-inner {
+  display: inline-flex;
+  width: max-content;
+  animation: chipMarqueeLoop 6s linear infinite;
+  will-change: transform;
 }
 
 .drop-cell .plan-chip:hover .chip-name-marquee.is-overflowing .chip-name-inner,
 .drop-cell .plan-chip:hover .chip-desc.is-overflowing .chip-desc-inner {
   animation-play-state: paused;
+}
+
+.plan-chip .marquee-copy {
+  display: inline-block;
+  padding-right: 28px;
+  flex-shrink: 0;
+}
+
+/* 已完成狀態只畫在文字上，避免刪除線橫跨兩段之間的空隙 */
+.drop-cell .plan-chip.completed .chip-name-marquee.is-overflowing .chip-name {
+  text-decoration: none;
+}
+
+.drop-cell .plan-chip.completed .chip-name-marquee.is-overflowing .marquee-text {
+  text-decoration: line-through;
+}
+
+/* 拖曳時的殘影只顯示單份文字 */
+.drag-ghost .marquee-copy[aria-hidden="true"] {
+  display: none;
+}
+
+.drag-ghost .chip-name-inner,
+.drag-ghost .chip-desc-inner {
+  animation: none !important;
 }
 
 .drop-cell .plan-chip .chip-type {
@@ -6739,16 +6769,7 @@ input[type="date"] {
   width: 100%;
 }
 
-.drop-cell .plan-chip .chip-desc-inner {
-  display: inline-block;
-  white-space: nowrap;
-}
-
-.drop-cell .plan-chip .chip-desc.is-overflowing .chip-desc-inner {
-  animation: chipMarquee 8s linear infinite alternate;
-}
-
-/* ==================== 2. 作業繳交：檢視/編輯雙模式、自訂顏色與全班一鍵套用 ==================== */
+/* ==================== 2. 作業繳交：檢視/編輯雙模式與全班一鍵套用 ==================== */
 .gb-hw-view-wrap {
   display: flex;
   flex-direction: column;
@@ -6792,66 +6813,167 @@ input[type="date"] {
   cursor: pointer;
 }
 
-.gb-status-color-picker {
-  width: 22px;
-  height: 22px;
-  padding: 1px;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  background: #FFFFFF;
-  cursor: pointer;
-  flex-shrink: 0;
+/* ==================== 3. 待辦事項平台：詳情鍵移至右上角動作列，統一卡片高度 ==================== */
+.todo-card .icon-actions {
+  align-items: center;
+  flex-wrap: wrap;
 }
 
-/* ==================== 3. 待辦事項平台：全裝置統一折疊詳情 ==================== */
-.todo-card .mobile-card-details-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.todo-card .mobile-details-toggle {
+.todo-details-inline-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px dashed var(--border-strong);
-  background: var(--bg-card);
-  color: var(--ink-secondary);
-  font-size: 12.5px;
-  font-weight: 500;
-  transition: border-color 0.15s, color 0.15s;
-}
-
-.todo-card .mobile-details-toggle:hover {
-  border-color: var(--accent);
+  gap: 3px;
   color: var(--accent);
+  font-weight: 500;
 }
 
-.todo-card .mobile-details-toggle .details-caret {
+.todo-details-inline-btn .details-caret {
+  display: inline-block;
   font-size: 11px;
   transition: transform 0.2s ease;
 }
 
-.todo-card .mobile-card-details-wrap.is-expanded .mobile-details-toggle {
-  border-style: solid;
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.todo-card .mobile-card-details-wrap.is-expanded .details-caret {
+.todo-details-inline-btn[aria-expanded="true"] .details-caret {
   transform: rotate(180deg);
 }
 
-.todo-card .mobile-details-content {
-  display: none;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 2px;
+@media (min-width: 961px) {
+  .todo-card .mobile-details-toggle {
+    display: none;
+  }
+
+  .todo-card .mobile-card-details-wrap {
+    display: none;
+  }
+
+  .todo-card .mobile-card-details-wrap.is-expanded {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .todo-card .mobile-card-details-wrap.is-expanded .mobile-details-content {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 }
 
-.todo-card .mobile-card-details-wrap.is-expanded .mobile-details-content {
+/* ==================== 4. 全螢幕課表總覽：方塊統一寬度與無縫往左跑馬燈 ==================== */
+.ov-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+}
+
+.ov-chip {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ov-chip-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ov-chip-check,
+.ov-chip-type {
+  flex-shrink: 0;
+}
+
+.ov-chip-name-marquee {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.ov-chip-name-inner,
+.ov-chip-desc-inner {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.ov-chip-desc {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ov-chip .ov-chip-name-marquee.is-overflowing .ov-chip-name-inner,
+.ov-chip .ov-chip-desc.is-overflowing .ov-chip-desc-inner {
+  display: inline-flex;
+  width: max-content;
+  animation: chipMarqueeLoop 6s linear infinite;
+  will-change: transform;
+}
+
+.ov-chip:hover .ov-chip-name-marquee.is-overflowing .ov-chip-name-inner,
+.ov-chip:hover .ov-chip-desc.is-overflowing .ov-chip-desc-inner {
+  animation-play-state: paused;
+}
+
+.ov-chip .marquee-copy {
+  display: inline-block;
+  padding-right: 22px;
+  flex-shrink: 0;
+}
+
+.ov-chip.is-completed .ov-chip-name-marquee.is-overflowing .ov-chip-name {
+  text-decoration: none;
+}
+
+.ov-chip.is-completed .ov-chip-name-marquee.is-overflowing .marquee-text {
+  text-decoration: line-through;
+}
+
+.drag-ghost .ov-chip-name-inner,
+.drag-ghost .ov-chip-desc-inner {
+  animation: none !important;
+}
+
+@media (max-width: 960px) {
+  .ov-items {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== 作業狀態管理：獨立調色盤層級與預設色票 ==================== */
+.gb-color-modal-backdrop {
+  z-index: 175;
+}
+
+#gbNewStatusColorPresets .swatch {
+  box-shadow: inset 0 0 0 1px rgba(51, 48, 46, 0.16);
+}
+
+.gb-status-color-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(51, 48, 46, 0.22);
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.gb-status-color-dot:hover {
+  transform: scale(1.14);
+  border-color: var(--ink-primary);
 }
