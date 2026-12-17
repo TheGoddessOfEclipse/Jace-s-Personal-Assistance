@@ -4718,16 +4718,27 @@
     const toggleBtns = card.querySelectorAll('[data-toggle-details]');
     const wrap = card.querySelector('.mobile-card-details-wrap');
     if (!toggleBtns.length || !wrap) return;
+
+    const syncLabels = (expanded) => {
+      toggleBtns.forEach(btn => {
+        btn.setAttribute('aria-expanded', String(expanded));
+        const labelEl = btn.querySelector('.details-label');
+        if (labelEl) labelEl.textContent = expanded ? '收合詳情' : '更多詳情';
+      });
+    };
+
     toggleBtns.forEach(toggleBtn => {
       toggleBtn.addEventListener('click', () => {
         const expanded = wrap.classList.toggle('is-expanded');
-        toggleBtns.forEach(btn => {
-          btn.setAttribute('aria-expanded', String(expanded));
-          const labelEl = btn.querySelector('.details-label');
-          if (labelEl) labelEl.textContent = expanded ? '收合詳情' : '更多詳情';
-        });
+        syncLabels(expanded);
       });
     });
+
+    card._toggleDetailsFromMenu = () => {
+      const expanded = wrap.classList.toggle('is-expanded');
+      syncLabels(expanded);
+    };
+    card._isDetailsExpanded = () => wrap.classList.contains('is-expanded');
   }
 
   function renderTodos() {
@@ -4848,11 +4859,21 @@
         card.querySelector('[data-del]').addEventListener('click', deleteActiveTodo);
 
         card.querySelector('[data-card-more]').addEventListener('click', () => {
-          openCardMoreModal(todo.title, [
+          const actions = [];
+          if (hasDetails && typeof card._toggleDetailsFromMenu === 'function') {
+            const isExp = typeof card._isDetailsExpanded === 'function' && card._isDetailsExpanded();
+            actions.push({
+              title: isExp ? '▴ 收合詳情' : '▾ 查看詳情',
+              desc: isExp ? '隱藏此待辦的具體內容與備註。' : '展開查看此待辦的具體內容與備註。',
+              onClick: () => card._toggleDetailsFromMenu()
+            });
+          }
+          actions.push(
             { title: '❐ 建立副本', desc: '建立一筆相同內容的新待辦至進行中清單。', onClick: () => duplicateTodoItem(todo) },
             { title: '✎ 編輯待辦', desc: '修改日期、任務來源、名稱、內容或備註。', onClick: () => openTodoEditModal(todo) },
             { title: '刪除待辦', desc: '移除此筆待辦事項。', danger: true, onClick: deleteActiveTodo }
-          ]);
+          );
+          openCardMoreModal(todo.title, actions);
         });
 
         bindCardDetailsToggle(card);
@@ -4933,11 +4954,21 @@
         card.querySelector('[data-del]').addEventListener('click', deleteHistoryTodo);
 
         card.querySelector('[data-card-more]').addEventListener('click', () => {
-          openCardMoreModal(todo.title, [
+          const actions = [];
+          if (hasDetails && typeof card._toggleDetailsFromMenu === 'function') {
+            const isExp = typeof card._isDetailsExpanded === 'function' && card._isDetailsExpanded();
+            actions.push({
+              title: isExp ? '▴ 收合詳情' : '▾ 查看詳情',
+              desc: isExp ? '隱藏此待辦的具體內容與備註。' : '展開查看此待辦的具體內容與備註。',
+              onClick: () => card._toggleDetailsFromMenu()
+            });
+          }
+          actions.push(
             { title: '❐ 建立副本', desc: '建立一筆相同內容的新待辦至進行中清單。', onClick: () => duplicateTodoItem(todo) },
             { title: '↺ 復原至待辦', desc: '將此歷史紀錄移回進行中待辦清單。', onClick: restoreHistoryTodo },
             { title: '永久刪除', desc: '徹底刪除此筆歷史紀錄。', danger: true, onClick: deleteHistoryTodo }
-          ]);
+          );
+          openCardMoreModal(todo.title, actions);
         });
 
         bindCardDetailsToggle(card);
@@ -5340,6 +5371,14 @@
 
         card.querySelector('[data-card-more]').addEventListener('click', () => {
           const actions = [];
+          if (typeof card._toggleDetailsFromMenu === 'function') {
+            const isExp = typeof card._isDetailsExpanded === 'function' && card._isDetailsExpanded();
+            actions.push({
+              title: isExp ? '▴ 收合詳情' : '▾ 查看詳情',
+              desc: isExp ? '隱藏此活動的日期、時間、地點與備註。' : '展開查看此活動的日期、時間、地點與備註。',
+              onClick: () => card._toggleDetailsFromMenu()
+            });
+          }
           if (isSnoozed) {
             actions.push({ title: '🔔 恢復首頁提醒', desc: '立即於 Today\'s Briefing 重新顯示此活動。', onClick: unsnoozeEvent });
           }

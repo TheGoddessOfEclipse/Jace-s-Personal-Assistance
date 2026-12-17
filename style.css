@@ -6977,3 +6977,10 @@ input[type="date"] {
   transform: scale(1.14);
   border-color: var(--ink-primary);
 }
+/* ==================== 手機版：更多詳情改收進右上角 ⋮ 選單 ==================== */
+@media (max-width: 960px) {
+  .todo-card .mobile-details-toggle,
+  .event-card .mobile-details-toggle {
+    display: none;
+  }
+}
