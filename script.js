@@ -28,7 +28,7 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 7;
+  const SCHEMA_VERSION = 8;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
@@ -56,10 +56,17 @@
     '須訂正': true,
     '已訂正': false
   };
+  const DEFAULT_STATUS_COLOR_MAP = {
+    '已繳交': '#DDEBD9',
+    '未繳交': '#F9DADA',
+    '須訂正': '#F8E7B9',
+    '已訂正': '#DDEBD9'
+  };
   let isGradebookOpen = false;
   let currentGbTab = 'grades'; // 'grades' | 'homework'
   let pendingStatusCellTarget = null;
   let editingGradeColId = null;
+  let editingHwColId = null;
   let colorModalTargetType = 'source'; // 'source' | 'teaching'
 
   let isGeneratingAiBriefing = false;
@@ -129,6 +136,7 @@
         classes: [firstClass],
         gradebookStatuses: [...DEFAULT_SUBMISSION_STATUSES],
         gradebookStatusAlerts: { ...DEFAULT_STATUS_ALERT_MAP },
+        gradebookStatusColors: { ...DEFAULT_STATUS_COLOR_MAP },
         types: [
           { id: 'ttype_progress', name: '進度', color: '#9FC2DB' },
           { id: 'ttype_hw', name: '作業', color: '#E6C97A' },
@@ -478,6 +486,10 @@
     }
     teaching.noTypeColor = inferredNoTypeColor || '#DDE6D5';
     teaching.briefingColor = (parsed.teaching && parsed.teaching.briefingColor) || '#5B6E5C';
+    const rawGbColors = (parsed.teaching && parsed.teaching.gradebookStatusColors && typeof parsed.teaching.gradebookStatusColors === 'object')
+      ? parsed.teaching.gradebookStatusColors
+      : {};
+    teaching.gradebookStatusColors = { ...DEFAULT_STATUS_COLOR_MAP, ...rawGbColors };
     teaching.targetPlanId = (parsed.teaching && parsed.teaching.targetPlanId) || '';
 
     const rawModel = (parsed.secretary && parsed.secretary.model) || 'gemini-2.5-flash';
@@ -767,6 +779,7 @@
       p.classList.toggle('active', p.id === `tab-${tabName}`);
     });
     if (tabName === 'briefing') renderBriefing();
+    if (tabName === 'teaching') renderTeaching();
     if (tabName === 'worklog') renderWorklog();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -2817,13 +2830,29 @@
         <div class="chip-main-row">
           ${isMultiSelectMode ? `<span class="chip-select-box">${isSelected ? '✓' : ''}</span>` : ''}
           <span class="chip-check">✓</span>
-          <span class="chip-name">${escapeHtml(item.name)}</span>
+          <span class="chip-name-marquee"><span class="chip-name-inner chip-name">${escapeHtml(item.name)}</span></span>
           ${item.type ? `<span class="chip-type">${escapeHtml(item.type)}</span>` : ''}
         </div>
-        ${hasDesc ? `<div class="chip-desc">${escapeHtml(item.desc)}</div>` : ''}
+        ${hasDesc ? `<div class="chip-desc"><span class="chip-desc-inner">${escapeHtml(item.desc)}</span></div>` : ''}
       </div>
       ${(!isMultiSelectMode && !movingPlanId) ? '<button type="button" class="chip-more-btn" data-chip-more title="更多操作" aria-label="更多操作">⋮</button>' : ''}
     `;
+
+    // 自動偵測標題或備註是否超過固定寬度，超過才啟動跑馬燈
+    if (isInTable) {
+      requestAnimationFrame(() => {
+        const nameWrap = chip.querySelector('.chip-name-marquee');
+        const nameInner = chip.querySelector('.chip-name-inner');
+        if (nameWrap && nameInner && nameInner.scrollWidth > nameWrap.clientWidth + 2) {
+          nameWrap.classList.add('is-overflowing');
+        }
+        const descWrap = chip.querySelector('.chip-desc');
+        const descInner = chip.querySelector('.chip-desc-inner');
+        if (descWrap && descInner && descInner.scrollWidth > descWrap.clientWidth + 2) {
+          descWrap.classList.add('is-overflowing');
+        }
+      });
+    }
 
     const moreBtn = chip.querySelector('[data-chip-more]');
     if (moreBtn) {
@@ -6119,6 +6148,19 @@
     return state.teaching.gradebookStatusAlerts;
   }
 
+  function getStatusColorMap() {
+    if (!state.teaching.gradebookStatusColors || typeof state.teaching.gradebookStatusColors !== 'object') {
+      state.teaching.gradebookStatusColors = { ...DEFAULT_STATUS_COLOR_MAP };
+    }
+    return state.teaching.gradebookStatusColors;
+  }
+
+  function getSubmissionStatusColor(status) {
+    if (!status) return '';
+    const map = getStatusColorMap();
+    return map[status] || '#E7EDF5';
+  }
+
   function isHwStatusRedLight(status) {
     if (!status) return false;
     const map = getStatusAlertMap();
@@ -6446,6 +6488,7 @@
   function closeGradebook() {
     isGradebookOpen = false;
     editingGradeColId = null;
+    editingHwColId = null;
     activeAlertStudentId = null;
     const overlay = document.getElementById('gradebookOverlay');
     if (overlay) overlay.classList.add('hidden');
@@ -6677,38 +6720,51 @@
     if (!listEl) return;
     const statuses = getSubmissionStatuses();
     const alertMap = getStatusAlertMap();
+    const colorMap = getStatusColorMap();
     listEl.innerHTML = '';
 
     statuses.forEach(st => {
       const isDefault = DEFAULT_SUBMISSION_STATUSES.includes(st);
       const isAlert = !!alertMap[st];
+      const stColor = colorMap[st] || getSubmissionStatusColor(st);
       const chip = document.createElement('span');
       chip.className = 'gb-status-chip';
 
-      if (isDefault) {
-        chip.innerHTML = `
-          <span>${escapeHtml(st)}</span>
-          <span class="gb-status-fixed-tag${isAlert ? ' is-on' : ''}">${isAlert ? '🔴 亮燈' : '不亮燈'}</span>
-        `;
-      } else {
-        chip.innerHTML = `
-          <span>${escapeHtml(st)}</span>
-          <button type="button" class="gb-status-light-toggle${isAlert ? ' is-on' : ''}" data-toggle-st-light title="點擊切換此狀態是否亮紅燈">${isAlert ? '🔴 亮燈' : '⚪ 不亮燈'}</button>
-          <button type="button" class="gb-status-del-btn" data-del-st="${escapeHtml(st)}" title="刪除此自訂狀態">&times;</button>
-        `;
-        chip.querySelector('[data-toggle-st-light]').addEventListener('click', () => {
+      chip.innerHTML = `
+        <input type="color" class="gb-status-color-picker" value="${escapeHtml(stColor)}" title="調整「${escapeHtml(st)}」代表色" />
+        <span>${escapeHtml(st)}</span>
+        ${isDefault
+          ? `<span class="gb-status-fixed-tag${isAlert ? ' is-on' : ''}">${isAlert ? '🔴 亮燈' : '不亮燈'}</span>`
+          : `<button type="button" class="gb-status-light-toggle${isAlert ? ' is-on' : ''}" data-toggle-st-light title="點擊切換此狀態是否亮紅燈">${isAlert ? '🔴 亮燈' : '⚪ 不亮燈'}</button>
+             <button type="button" class="gb-status-del-btn" data-del-st="${escapeHtml(st)}" title="刪除此自訂狀態">&times;</button>`
+        }
+      `;
+
+      chip.querySelector('.gb-status-color-picker').addEventListener('change', (e) => {
+        getStatusColorMap()[st] = e.target.value;
+        saveState();
+        renderGradebook();
+        showToast(`已更新狀態「${st}」的代表色`);
+      });
+
+      const lightBtn = chip.querySelector('[data-toggle-st-light]');
+      if (lightBtn) {
+        lightBtn.addEventListener('click', () => {
           state.teaching.gradebookStatusAlerts[st] = !isAlert;
           saveState();
           renderGbStatusModalList();
           renderGradebook();
           showToast(`狀態「${st}」已設為${!isAlert ? '亮紅燈' : '不亮燈'}`);
         });
-        chip.querySelector('[data-del-st]').addEventListener('click', () => {
+      }
+
+      const delBtn = chip.querySelector('[data-del-st]');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
           if (!confirm(`確定刪除自訂狀態「${st}」嗎？`)) return;
           state.teaching.gradebookStatuses = getSubmissionStatuses().filter(s => s !== st);
-          if (state.teaching.gradebookStatusAlerts) {
-            delete state.teaching.gradebookStatusAlerts[st];
-          }
+          if (state.teaching.gradebookStatusAlerts) delete state.teaching.gradebookStatusAlerts[st];
+          if (state.teaching.gradebookStatusColors) delete state.teaching.gradebookStatusColors[st];
           saveState();
           renderGbStatusModalList();
           renderGradebook();
@@ -6719,7 +6775,6 @@
       listEl.appendChild(chip);
     });
   }
-
   function openGbStatusModal(cellTarget = null) {
     pendingStatusCellTarget = cellTarget;
     const input = document.getElementById('gbNewStatusInput');
@@ -7417,6 +7472,9 @@
     if (editingGradeColId && !gb.gradeColumns.some(c => c.id === editingGradeColId)) {
       editingGradeColId = null;
     }
+    if (editingHwColId && !gb.hwColumns.some(c => c.id === editingHwColId)) {
+      editingHwColId = null;
+    }
 
     const classSelect = document.getElementById('gbClassSelect');
     if (classSelect) {
@@ -7804,15 +7862,64 @@
     `;
 
     gb.hwColumns.forEach(col => {
+      const isEditing = editingHwColId === col.id;
       const th = document.createElement('th');
-      th.className = 'gb-hw-col';
-      th.innerHTML = `
-        <button type="button" class="gb-col-header-btn" title="點擊編輯或刪除此作業項目">
-          <span>${escapeHtml(col.title)}</span>
-          ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
-        </button>
-      `;
-      th.querySelector('button').addEventListener('click', () => openGbColumnModal('homework', col));
+      th.className = `gb-hw-col${isEditing ? ' is-editing-col' : ''}`;
+
+      if (isEditing) {
+        const bulkOpts = ['<option value="">⚡ 全班一鍵設為...</option>']
+          .concat(statuses.map(st => `<option value="${escapeHtml(st)}">全班設為：${escapeHtml(st)}</option>`))
+          .concat(['<option value="__CLEAR__">全班清空為未登記</option>'])
+          .join('');
+        th.innerHTML = `
+          <div class="gb-col-head-wrap">
+            <div class="gb-col-head-title">${escapeHtml(col.title)}</div>
+            ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+            <div class="gb-col-head-actions">
+              <button type="button" class="gb-col-mini-btn" data-edit-hw-info title="修改作業名稱、日期或刪除此欄">⚙ 作業資訊</button>
+              <button type="button" class="gb-col-mini-btn is-done-btn" data-exit-edit-hw title="結束編輯此欄">✓ 完成</button>
+            </div>
+            <select class="gb-hw-bulk-select" title="一鍵把本項作業全班學生設為同一狀態">${bulkOpts}</select>
+          </div>
+        `;
+        th.querySelector('[data-edit-hw-info]').addEventListener('click', () => openGbColumnModal('homework', col));
+        th.querySelector('[data-exit-edit-hw]').addEventListener('click', () => {
+          editingHwColId = null;
+          renderGradebook();
+        });
+        th.querySelector('.gb-hw-bulk-select').addEventListener('change', (e) => {
+          const picked = e.target.value;
+          e.target.value = '';
+          if (!picked) return;
+          const label = picked === '__CLEAR__' ? '未登記（清空）' : `「${picked}」`;
+          if (!confirm(`確定要將「${col.title}」的全班 ${gb.students.length} 位學生全部設為 ${label} 嗎？`)) return;
+          gb.students.forEach(stu => {
+            if (!gb.submissions[stu.id]) gb.submissions[stu.id] = {};
+            if (picked === '__CLEAR__') {
+              delete gb.submissions[stu.id][col.id];
+            } else {
+              gb.submissions[stu.id][col.id] = { status: picked, reason: '' };
+            }
+          });
+          saveState();
+          renderGradebook();
+          showToast(`已將「${col.title}」全班設為 ${label}`);
+        });
+      } else {
+        th.innerHTML = `
+          <div class="gb-col-head-wrap">
+            <div class="gb-col-head-title">${escapeHtml(col.title)}</div>
+            ${col.date ? `<span class="gb-col-date">${escapeHtml(col.date)}</span>` : ''}
+            <div class="gb-col-head-actions">
+              <button type="button" class="gb-col-mini-btn" data-enter-edit-hw title="開啟編輯模式（修改繳交狀態、未繳原因與全班一鍵套用）">✎ 編輯</button>
+            </div>
+          </div>
+        `;
+        th.querySelector('[data-enter-edit-hw]').addEventListener('click', () => {
+          editingHwColId = col.id;
+          renderGradebook();
+        });
+      }
       headTr.appendChild(th);
     });
 
@@ -7863,21 +7970,59 @@
         if (curStatus === '已繳交' || curStatus === '已訂正') doneCount += 1;
         if (curStatus === '未繳交') missingCount += 1;
 
+        const isEditing = editingHwColId === col.id;
         const td = document.createElement('td');
-        td.className = 'gb-hw-cell';
+        td.className = `gb-hw-cell${isEditing ? ' is-editing-col' : ''}`;
+        const stColor = getSubmissionStatusColor(curStatus);
+        const stInk = stColor ? getContrastColor(stColor) : '';
+
+        if (!isEditing) {
+          const viewWrap = document.createElement('div');
+          viewWrap.className = 'gb-hw-view-wrap';
+          if (curStatus) {
+            const pill = document.createElement('span');
+            pill.className = 'gb-hw-pill';
+            pill.style.backgroundColor = stColor;
+            pill.style.color = stInk;
+            pill.textContent = curStatus;
+            viewWrap.appendChild(pill);
+            if (curStatus === '未繳交' && curReason) {
+              const rDiv = document.createElement('div');
+              rDiv.className = 'gb-hw-reason-preview';
+              rDiv.textContent = curReason;
+              rDiv.title = curReason;
+              viewWrap.appendChild(rDiv);
+            }
+          } else {
+            viewWrap.innerHTML = '<span class="gb-score-val is-empty">—</span>';
+          }
+          if (isMuted) {
+            const mutedTag = document.createElement('span');
+            mutedTag.className = 'gb-hw-muted-tag';
+            mutedTag.textContent = '🔕 已關燈';
+            viewWrap.appendChild(mutedTag);
+          }
+          td.appendChild(viewWrap);
+          tr.appendChild(td);
+          return;
+        }
 
         const inner = document.createElement('div');
         inner.className = 'gb-hw-cell-inner';
 
         const sel = document.createElement('select');
-        sel.className = `gb-hw-select ${getSubmissionStatusClass(curStatus)}`;
+        sel.className = 'gb-hw-select';
+        if (curStatus && stColor) {
+          sel.style.backgroundColor = stColor;
+          sel.style.color = stInk;
+        }
 
         const optionsHtml = ['<option value="">— 未登記</option>']
           .concat(statuses.map(st => `<option value="${escapeHtml(st)}"${st === curStatus ? ' selected' : ''}>${escapeHtml(st)}</option>`));
         if (curStatus && !statuses.includes(curStatus)) {
           optionsHtml.push(`<option value="${escapeHtml(curStatus)}" selected>${escapeHtml(curStatus)}</option>`);
         }
-        optionsHtml.push('<option value="__ADD_NEW__">＋ 新增繳交狀態...</option>');
+        optionsHtml.push('<option value="__ADD_NEW__">＋ 新增／管理狀態顏色...</option>');
         sel.innerHTML = optionsHtml.join('');
         sel.value = curStatus;
 
@@ -8047,6 +8192,7 @@
     on('gbClassSelect', 'change', (e) => {
       state.teaching.activeClassId = e.target.value;
       editingGradeColId = null;
+      editingHwColId = null;
       activeAlertStudentId = null;
       selectedPlanIds.clear();
       movingPlanId = null;
@@ -8059,6 +8205,7 @@
       btn.addEventListener('click', () => {
         currentGbTab = btn.dataset.gbTab;
         editingGradeColId = null;
+        editingHwColId = null;
         renderGradebook(true);
       });
     });
@@ -8384,6 +8531,8 @@
         list.push(newCol);
         if (type === 'grades') {
           editingGradeColId = newCol.id;
+          } else {
+          editingHwColId = newCol.id;
         }
         showToast(type === 'grades' ? `已新增「${title}」（標準 ${passScore} 分）` : `已新增項目「${title}」`);
       }
@@ -8437,6 +8586,7 @@
         Object.keys(gb.mutedHwAlerts).forEach(stuId => {
           if (gb.mutedHwAlerts[stuId]) delete gb.mutedHwAlerts[stuId][editId];
         });
+        if (editingHwColId === editId) editingHwColId = null; // ← 加這行
       }
 
       saveState();
@@ -8463,6 +8613,8 @@
       }
       const alertMap = getStatusAlertMap();
       alertMap[val] = shouldAlert;
+      const colorInputEl = document.getElementById('gbNewStatusColorInput');
+      getStatusColorMap()[val] = (colorInputEl && colorInputEl.value) ? colorInputEl.value : '#E7EDF5';
 
       if (pendingStatusCellTarget) {
         const gb = ensureClassGradebook(getActiveClass());

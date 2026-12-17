@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=38" />
+  <link rel="stylesheet" href="style.css?v=39" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -1427,6 +1427,7 @@
         <div class="field">
           <label for="gbNewStatusInput">新狀態名稱 *</label>
           <div class="gb-status-add-row">
+            <input type="color" id="gbNewStatusColorInput" value="#EDF2F7" title="選擇狀態顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
             <input type="text" id="gbNewStatusInput" placeholder="例如：補交、請假免交、缺頁" />
             <button type="button" id="gbSaveNewStatusBtn" class="btn-primary">新增</button>
           </div>
@@ -1658,6 +1659,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=54"></script>
+  <script src="script.js?v=55"></script>
 </body>
 </html>

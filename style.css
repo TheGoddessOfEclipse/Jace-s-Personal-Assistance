@@ -6677,3 +6677,181 @@ input[type="date"] {
   font-size: 12px !important;
   background: var(--bg-soft);
 }
+
+/* ==================== 1. 教學事項方塊統一寬度與跑馬燈效果 ==================== */
+@keyframes chipMarquee {
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(calc(-100% + 136px)); }
+}
+
+.drop-cell .plan-chip,
+.drop-cell .plan-chip.has-desc {
+  width: 196px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.drop-cell .plan-chip .chip-content-scroll {
+  overflow: hidden;
+  min-width: 0;
+  width: 100%;
+}
+
+.drop-cell .plan-chip .chip-main-row {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+  width: 100%;
+}
+
+.drop-cell .plan-chip .chip-name-marquee {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.drop-cell .plan-chip .chip-name-inner {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.drop-cell .plan-chip .chip-name-marquee.is-overflowing .chip-name-inner {
+  animation: chipMarquee 6.5s linear infinite alternate;
+}
+
+.drop-cell .plan-chip:hover .chip-name-marquee.is-overflowing .chip-name-inner,
+.drop-cell .plan-chip:hover .chip-desc.is-overflowing .chip-desc-inner {
+  animation-play-state: paused;
+}
+
+.drop-cell .plan-chip .chip-type {
+  flex-shrink: 0;
+}
+
+.drop-cell .plan-chip .chip-desc {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+  width: 100%;
+}
+
+.drop-cell .plan-chip .chip-desc-inner {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.drop-cell .plan-chip .chip-desc.is-overflowing .chip-desc-inner {
+  animation: chipMarquee 8s linear infinite alternate;
+}
+
+/* ==================== 2. 作業繳交：檢視/編輯雙模式、自訂顏色與全班一鍵套用 ==================== */
+.gb-hw-view-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 2px 4px;
+}
+
+.gb-hw-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  border: 1px solid rgba(51, 48, 46, 0.14);
+  white-space: nowrap;
+}
+
+.gb-hw-reason-preview {
+  max-width: 140px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #9A4A40;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-hw-bulk-select {
+  width: 100%;
+  margin-top: 2px;
+  padding: 3px 5px !important;
+  font-size: 11px !important;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--accent) !important;
+  background: #FFFFFF !important;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.gb-status-color-picker {
+  width: 22px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ==================== 3. 待辦事項平台：全裝置統一折疊詳情 ==================== */
+.todo-card .mobile-card-details-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.todo-card .mobile-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-card);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.todo-card .mobile-details-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.todo-card .mobile-details-toggle .details-caret {
+  font-size: 11px;
+  transition: transform 0.2s ease;
+}
+
+.todo-card .mobile-card-details-wrap.is-expanded .mobile-details-toggle {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.todo-card .mobile-card-details-wrap.is-expanded .details-caret {
+  transform: rotate(180deg);
+}
+
+.todo-card .mobile-details-content {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.todo-card .mobile-card-details-wrap.is-expanded .mobile-details-content {
+  display: flex;
+}
