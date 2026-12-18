@@ -28,11 +28,17 @@
   let saveTimer = null;
   const CLIENT_ID = `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let localSyncSeq = 0;
-  const SCHEMA_VERSION = 8;
+  const SCHEMA_VERSION = 9;
 
   // UI 與 AI 狀態
   let currentBriefingView = 'today'; // 'today' | 'history'
   let briefingTeachingCollapsed = { today: true, next: true };
+  let activeBriefingTagKey = '';
+  const BRIEFING_TAG_COLOR_PRESETS = [
+    '#C27A63', '#5B6E5C', '#6E7F91', '#B9985A', '#7B7493', '#B57B84',
+    '#4F7772', '#D18B47', '#C76D7E', '#526D82', '#9C8265', '#7D8B64',
+    '#F9DADA', '#DDEBD9', '#E7EDF5', '#F8E7B9', '#E9DFF2', '#EDE8E1'
+  ];
   let currentTodoView = 'active';
   let currentEventView = 'upcoming';
   const initNow = new Date();
@@ -160,7 +166,18 @@
       ],
       todos: [],
       events: [],
-      notes: []
+      notes: [],
+      briefing: {
+        order: [],
+        tagsInitialized: true,
+        tags: [
+          { id: 'btag_urgent', name: '急件', color: '#C27A63' },
+          { id: 'btag_today', name: '今日必辦', color: '#5B6E5C' },
+          { id: 'btag_wait', name: '待回覆', color: '#6E7F91' }
+        ],
+        itemTags: {},
+        teachingTagDate: ''
+      }
     };
   }
 
@@ -552,7 +569,37 @@
       updatedAt: n.updatedAt || n.date || getTodayStr()
     }));
 
-    return { secretary, teaching, sources, todos, events, notes };
+    const rawBriefing = (parsed.briefing && typeof parsed.briefing === 'object') ? parsed.briefing : null;
+    const rawBriefingTags = rawBriefing ? toArray(rawBriefing.tags) : [];
+    const briefingTags = rawBriefing
+      ? rawBriefingTags
+          .filter(t => t && typeof t.name === 'string' && t.name.trim())
+          .map(t => ({
+            id: t.id || uid('btag'),
+            name: t.name.trim(),
+            color: t.color || '#C27A63'
+          }))
+      : base.briefing.tags.map(t => ({ ...t }));
+
+    const validTagIdSet = new Set(briefingTags.map(t => t.id));
+    const rawItemTags = (rawBriefing && rawBriefing.itemTags && typeof rawBriefing.itemTags === 'object')
+      ? rawBriefing.itemTags
+      : {};
+    const itemTags = {};
+    Object.entries(rawItemTags).forEach(([itemKey, ids]) => {
+      const cleaned = toArray(ids).filter(id => validTagIdSet.has(id));
+      if (cleaned.length > 0) itemTags[itemKey] = Array.from(new Set(cleaned));
+    });
+
+    const briefing = {
+      order: rawBriefing ? toArray(rawBriefing.order).filter(k => typeof k === 'string' && k) : [],
+      tagsInitialized: true,
+      tags: briefingTags,
+      itemTags,
+      teachingTagDate: (rawBriefing && rawBriefing.teachingTagDate) || ''
+    };
+
+    return { secretary, teaching, sources, todos, events, notes, briefing };
   }
 
   function normalizeDailyStates(targetState) {
@@ -590,6 +637,22 @@
           }
         });
       });
+    }
+    if (targetState.briefing && targetState.briefing.itemTags) {
+      const hasTeachingTags =
+        (Array.isArray(targetState.briefing.itemTags.teaching__today) && targetState.briefing.itemTags.teaching__today.length > 0) ||
+        (Array.isArray(targetState.briefing.itemTags.teaching__next) && targetState.briefing.itemTags.teaching__next.length > 0);
+      if (hasTeachingTags) {
+        if (!targetState.briefing.teachingTagDate) {
+          targetState.briefing.teachingTagDate = today;
+          changed = true;
+        } else if (targetState.briefing.teachingTagDate < today) {
+          delete targetState.briefing.itemTags.teaching__today;
+          delete targetState.briefing.itemTags.teaching__next;
+          targetState.briefing.teachingTagDate = today;
+          changed = true;
+        }
+      }
     }
     return changed;
   }
@@ -1307,6 +1370,8 @@
       renderAll();
       showToast(`已將「${evt.name}」的提醒日期設為 ${picked}，屆時將於首頁顯示`);
     });
+    initBriefingTags();
+    initBriefingDragSort();
   }
 
   function updateBriefingViewUI() {
@@ -1739,6 +1804,428 @@
     });
   }
 
+  // ---------- Today's Briefing：排序與多選標籤工具 ----------
+  function getBriefingState() {
+    if (!state.briefing || typeof state.briefing !== 'object') {
+      state.briefing = {
+        order: [],
+        tagsInitialized: true,
+        tags: [],
+        itemTags: {},
+        teachingTagDate: ''
+      };
+    }
+    if (!Array.isArray(state.briefing.order)) state.briefing.order = [];
+    if (!Array.isArray(state.briefing.tags)) state.briefing.tags = [];
+    if (!state.briefing.itemTags || typeof state.briefing.itemTags !== 'object') state.briefing.itemTags = {};
+    return state.briefing;
+  }
+
+  function getBriefingItemTagIds(itemKey) {
+    const bf = getBriefingState();
+    const validSet = new Set(bf.tags.map(t => t.id));
+    return toArray(bf.itemTags[itemKey]).filter(id => validSet.has(id));
+  }
+
+  function buildBriefingItemTagsHtml(itemKey) {
+    const bf = getBriefingState();
+    const ids = getBriefingItemTagIds(itemKey);
+    if (!ids.length) return '';
+    return ids
+      .map(id => bf.tags.find(t => t.id === id))
+      .filter(Boolean)
+      .map(tag => `<span class="briefing-item-tag-pill" style="background:${escapeHtml(tag.color)};color:${getContrastColor(tag.color)}">${escapeHtml(tag.name)}</span>`)
+      .join('');
+  }
+
+  function sortBriefingEntries(entries) {
+    const savedOrder = getBriefingState().order;
+    if (!savedOrder.length) return entries;
+    const orderIndex = new Map(savedOrder.map((k, idx) => [k, idx]));
+    const newEntries = entries.filter(e => !orderIndex.has(e.key));
+    const trackedEntries = entries
+      .filter(e => orderIndex.has(e.key))
+      .sort((a, b) => orderIndex.get(a.key) - orderIndex.get(b.key));
+    return [...newEntries, ...trackedEntries];
+  }
+
+  function saveBriefingOrderFromDom(listEl) {
+    const bf = getBriefingState();
+    const visibleKeys = Array.from(listEl.querySelectorAll(':scope > li[data-briefing-key]'))
+      .map(el => el.dataset.briefingKey);
+    const visibleSet = new Set(visibleKeys);
+    const validSet = new Set(['teaching__today', 'teaching__next']);
+    (state.todos || []).forEach(t => {
+      if (t.status !== 'completed') validSet.add(`todo__${t.id}`);
+    });
+    (state.events || []).forEach(e => {
+      if (!e.archived) validSet.add(`event__${e.id}`);
+    });
+    const hiddenKeys = bf.order.filter(k => !visibleSet.has(k) && validSet.has(k));
+    bf.order = [...visibleKeys, ...hiddenKeys];
+    saveState();
+  }
+
+  function applyBriefingTagColor(tagId, newColor) {
+    const tag = getBriefingState().tags.find(t => t.id === tagId);
+    if (!tag || !newColor) return;
+    tag.color = newColor;
+    saveState();
+    renderBriefingTagsManager();
+    renderBriefingItemTagModal();
+    renderBriefing();
+    showToast(`已更新標籤「${tag.name}」的顏色`);
+  }
+
+  function openBriefingTagColorModal(tagId) {
+    const tag = getBriefingState().tags.find(t => t.id === tagId);
+    if (!tag) return;
+    const currentColor = tag.color || '#C27A63';
+    document.getElementById('briefingTagColorTargetId').value = tag.id;
+    document.getElementById('briefingTagColorModalTitle').textContent = `調整「${tag.name}」顏色`;
+    const customInput = document.getElementById('briefingTagCustomColorInput');
+    if (customInput) customInput.value = currentColor;
+
+    const swatchesEl = document.getElementById('briefingTagColorSwatches');
+    if (swatchesEl) {
+      swatchesEl.innerHTML = '';
+      BRIEFING_TAG_COLOR_PRESETS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `source-color-btn${currentColor.toLowerCase() === hex.toLowerCase() ? ' is-active' : ''}`;
+        btn.style.backgroundColor = hex;
+        btn.title = hex;
+        btn.addEventListener('click', () => {
+          applyBriefingTagColor(tag.id, hex);
+          closeModal('briefingTagColorModal');
+        });
+        swatchesEl.appendChild(btn);
+      });
+    }
+    openModal('briefingTagColorModal');
+  }
+
+  function renderBriefingTagsManager() {
+    const presetWrap = document.getElementById('newBriefingTagColorPresets');
+    const colorInput = document.getElementById('newBriefingTagColor');
+    if (presetWrap && colorInput) {
+      const curHex = (colorInput.value || '#C27A63').toLowerCase();
+      presetWrap.innerHTML = '';
+      BRIEFING_TAG_COLOR_PRESETS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `swatch${hex.toLowerCase() === curHex ? ' active' : ''}`;
+        btn.dataset.color = hex;
+        btn.style.backgroundColor = hex;
+        btn.title = hex;
+        btn.addEventListener('click', () => {
+          colorInput.value = hex;
+          presetWrap.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+          btn.classList.add('active');
+        });
+        presetWrap.appendChild(btn);
+      });
+    }
+
+    const listEl = document.getElementById('briefingTagManagerList');
+    if (!listEl) return;
+    const bf = getBriefingState();
+    listEl.innerHTML = '';
+
+    if (bf.tags.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:18px 12px;">尚未建立任何首頁標籤，請於上方新增。</div>';
+      return;
+    }
+
+    bf.tags.forEach(tag => {
+      const row = document.createElement('div');
+      row.className = 'source-row';
+      row.innerHTML = `
+        <div class="source-row-left">
+          <button type="button" class="source-color-chip-btn" data-btag-color="${tag.id}" title="點擊調整顏色">
+            <span style="background:${escapeHtml(tag.color)}"></span>
+          </button>
+          <input type="text" value="${escapeHtml(tag.name)}" data-btag-name="${tag.id}" />
+        </div>
+        <button type="button" class="text-btn danger" data-btag-del="${tag.id}">刪除</button>
+      `;
+
+      row.querySelector('[data-btag-color]').addEventListener('click', () => {
+        openBriefingTagColorModal(tag.id);
+      });
+
+      row.querySelector('[data-btag-name]').addEventListener('change', (e) => {
+        const nextName = e.target.value.trim();
+        if (!nextName) {
+          e.target.value = tag.name;
+          return;
+        }
+        tag.name = nextName;
+        saveState();
+        renderBriefingItemTagModal();
+        renderBriefing();
+        showToast(`已更名為「${nextName}」`);
+      });
+
+      row.querySelector('[data-btag-del]').addEventListener('click', () => {
+        if (!confirm(`確定刪除標籤「${tag.name}」嗎？`)) return;
+        bf.tags = bf.tags.filter(t => t.id !== tag.id);
+        Object.keys(bf.itemTags).forEach(k => {
+          bf.itemTags[k] = toArray(bf.itemTags[k]).filter(id => id !== tag.id);
+          if (bf.itemTags[k].length === 0) delete bf.itemTags[k];
+        });
+        saveState();
+        renderBriefingTagsManager();
+        renderBriefingItemTagModal();
+        renderBriefing();
+        showToast(`已刪除標籤「${tag.name}」`);
+      });
+
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderBriefingItemTagModal() {
+    const listEl = document.getElementById('briefingItemTagList');
+    if (!listEl || !activeBriefingTagKey) return;
+    const bf = getBriefingState();
+    const selectedSet = new Set(getBriefingItemTagIds(activeBriefingTagKey));
+    listEl.innerHTML = '';
+
+    if (bf.tags.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="width:100%;padding:16px 12px;">尚未建立標籤，請點左下方「⚙ 管理／新增標籤」。</div>';
+      return;
+    }
+
+    bf.tags.forEach(tag => {
+      const isSelected = selectedSet.has(tag.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `briefing-tag-option-btn${isSelected ? ' is-selected' : ''}`;
+      if (isSelected) {
+        btn.style.backgroundColor = tag.color;
+        btn.style.color = getContrastColor(tag.color);
+      }
+      btn.innerHTML = `
+        <span class="source-picker-dot" style="background:${escapeHtml(tag.color)};${isSelected ? 'border-color:rgba(255,255,255,0.65);' : ''}"></span>
+        <span>${escapeHtml(tag.name)}</span>
+        ${isSelected ? '<span>✓</span>' : ''}
+      `;
+      btn.addEventListener('click', () => {
+        const curIds = new Set(getBriefingItemTagIds(activeBriefingTagKey));
+        if (curIds.has(tag.id)) {
+          curIds.delete(tag.id);
+        } else {
+          curIds.add(tag.id);
+        }
+        const nextArr = Array.from(curIds);
+        if (nextArr.length > 0) {
+          bf.itemTags[activeBriefingTagKey] = nextArr;
+          if (activeBriefingTagKey.startsWith('teaching__')) {
+            bf.teachingTagDate = getTodayStr();
+          }
+        } else {
+          delete bf.itemTags[activeBriefingTagKey];
+        }
+        saveState();
+        renderBriefingItemTagModal();
+        renderBriefing();
+      });
+      listEl.appendChild(btn);
+    });
+  }
+
+  function openBriefingItemTagModal(itemKey, itemTitle) {
+    activeBriefingTagKey = itemKey;
+    const titleEl = document.getElementById('briefingItemTagTitle');
+    if (titleEl) titleEl.textContent = itemTitle || '';
+    renderBriefingItemTagModal();
+    openModal('briefingItemTagModal');
+  }
+
+  function initBriefingTags() {
+    on('openBriefingTagsBtn', 'click', () => {
+      renderBriefingTagsManager();
+      openModal('briefingTagModal');
+      setTimeout(() => {
+        const el = document.getElementById('newBriefingTagName');
+        if (el) el.focus();
+      }, 60);
+    });
+
+    on('briefingItemManageTagsBtn', 'click', () => {
+      renderBriefingTagsManager();
+      openModal('briefingTagModal');
+    });
+
+    on('briefingItemClearTagsBtn', 'click', () => {
+      if (!activeBriefingTagKey) return;
+      const bf = getBriefingState();
+      if (bf.itemTags[activeBriefingTagKey]) {
+        delete bf.itemTags[activeBriefingTagKey];
+        saveState();
+        renderBriefingItemTagModal();
+        renderBriefing();
+        showToast('已清除此事項的標籤');
+      }
+    });
+
+    const submitNewBriefingTag = () => {
+      const nameEl = document.getElementById('newBriefingTagName');
+      const colorEl = document.getElementById('newBriefingTagColor');
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.focus();
+        return showToast('請輸入標籤名稱');
+      }
+      const bf = getBriefingState();
+      if (bf.tags.some(t => t.name === name)) {
+        return showToast(`已有相同名稱的標籤「${name}」`);
+      }
+      bf.tags.push({
+        id: uid('btag'),
+        name,
+        color: colorEl ? colorEl.value : '#C27A63'
+      });
+      nameEl.value = '';
+      saveState();
+      renderBriefingTagsManager();
+      renderBriefingItemTagModal();
+      showToast(`已新增首頁標籤「${name}」`);
+    };
+
+    on('addBriefingTagBtn', 'click', submitNewBriefingTag);
+    on('newBriefingTagName', 'keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitNewBriefingTag();
+      }
+    });
+
+    on('newBriefingTagColor', 'input', (e) => {
+      const picked = (e.target.value || '').toLowerCase();
+      document.querySelectorAll('#newBriefingTagColorPresets .swatch').forEach(s => {
+        s.classList.toggle('active', (s.dataset.color || '').toLowerCase() === picked);
+      });
+    });
+
+    on('briefingTagCustomColorInput', 'change', (e) => {
+      const targetId = document.getElementById('briefingTagColorTargetId').value;
+      if (targetId) applyBriefingTagColor(targetId, e.target.value);
+    });
+  }
+
+  function initBriefingDragSort() {
+    const listEl = document.getElementById('briefingUnifiedList');
+    if (!listEl || listEl.dataset.dragSortBound) return;
+    listEl.dataset.dragSortBound = '1';
+
+    listEl.addEventListener('click', (e) => {
+      if (e.target.closest('.briefing-drag-handle')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+
+    listEl.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('.briefing-drag-handle');
+      if (!handle) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const li = handle.closest('li[data-briefing-key]');
+      if (!li || !listEl.contains(li)) return;
+      const allRows = listEl.querySelectorAll(':scope > li[data-briefing-key]');
+      if (allRows.length < 2) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const isTouch = e.pointerType !== 'mouse';
+      const startRect = li.getBoundingClientRect();
+      const offsetY = e.clientY - startRect.top;
+      let lastClientY = e.clientY;
+      const initialKeys = Array.from(allRows).map(el => el.dataset.briefingKey);
+      let autoScrollRaf = null;
+
+      if (isTouch) {
+        document.body.classList.add('is-touch-dragging');
+        if (navigator.vibrate) navigator.vibrate(12);
+      }
+
+      const ghost = li.cloneNode(true);
+      ghost.classList.add('briefing-drag-ghost');
+      ghost.style.width = `${startRect.width}px`;
+      ghost.style.left = `${startRect.left}px`;
+      ghost.style.top = `${startRect.top}px`;
+      document.body.appendChild(ghost);
+      li.classList.add('is-drag-placeholder');
+
+      const updateDropPosition = (clientY) => {
+        lastClientY = clientY;
+        ghost.style.top = `${clientY - offsetY}px`;
+        const siblings = Array.from(listEl.querySelectorAll(':scope > li[data-briefing-key]'))
+          .filter(el => el !== li);
+        const insertBeforeEl = siblings.find(el => {
+          const r = el.getBoundingClientRect();
+          return clientY < r.top + r.height / 2;
+        }) || null;
+
+        if (insertBeforeEl) {
+          if (li.nextElementSibling !== insertBeforeEl) {
+            listEl.insertBefore(li, insertBeforeEl);
+          }
+        } else if (listEl.lastElementChild !== li) {
+          listEl.appendChild(li);
+        }
+      };
+
+      const runAutoScroll = () => {
+        const edge = 75;
+        let delta = 0;
+        if (lastClientY < edge) {
+          delta = -Math.ceil(((edge - lastClientY) / edge) * 12);
+        } else if (lastClientY > window.innerHeight - edge) {
+          delta = Math.ceil(((lastClientY - (window.innerHeight - edge)) / edge) * 12);
+        }
+        if (delta !== 0) {
+          window.scrollBy(0, delta);
+          updateDropPosition(lastClientY);
+        }
+        autoScrollRaf = requestAnimationFrame(runAutoScroll);
+      };
+      autoScrollRaf = requestAnimationFrame(runAutoScroll);
+
+      const onTouchMove = (te) => te.preventDefault();
+      const onPointerMove = (me) => {
+        me.preventDefault();
+        updateDropPosition(me.clientY);
+      };
+
+      const finish = () => {
+        if (autoScrollRaf) cancelAnimationFrame(autoScrollRaf);
+        ghost.remove();
+        li.classList.remove('is-drag-placeholder');
+        document.body.classList.remove('is-touch-dragging');
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (isTouch) window.removeEventListener('touchmove', onTouchMove);
+
+        const finalKeys = Array.from(listEl.querySelectorAll(':scope > li[data-briefing-key]'))
+          .map(el => el.dataset.briefingKey);
+        if (finalKeys.join('|') !== initialKeys.join('|')) {
+          saveBriefingOrderFromDom(listEl);
+          showToast('已更新首頁事項排序');
+        }
+      };
+
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+      if (isTouch) window.addEventListener('touchmove', onTouchMove, { passive: false });
+    });
+  }
+
   function renderBriefing() {
     updateBriefingViewUI();
     const today = getTodayStr();
@@ -1748,6 +2235,7 @@
     let teachingPending = 0;
     let rowCount = 0;
     let hiddenDismissedPlansCount = 0;
+    const briefingEntries = [];
 
     // 1. 教學進度（合併為「今日教學進度」1 則 ＋「下堂課教學進度」1 則）
     const todayTeachingGroups = [];
@@ -1792,6 +2280,8 @@
       if (groups.length === 0) return;
       rowCount++;
 
+      const itemKey = isNext ? 'teaching__next' : 'teaching__today';
+      const itemTitle = isNext ? '下堂課教學進度' : '今日教學進度';
       const collapseKey = isNext ? 'next' : 'today';
       const isCollapsed = !!briefingTeachingCollapsed[collapseKey];
 
@@ -1804,6 +2294,7 @@
 
       const teachingColor = getTeachingBriefingColor();
       const teachingInk = getContrastColor(teachingColor);
+      const hasTags = getBriefingItemTagIds(itemKey).length > 0;
 
       const li = document.createElement('li');
       li.className = `unified-row unified-teaching-group${isNext ? ' is-next-preview' : ''}${allDone ? ' is-all-done' : ''}${isCollapsed ? ' is-collapsed' : ''}`;
@@ -1811,18 +2302,24 @@
       li.innerHTML = `
         <div class="utg-header" role="button" tabindex="0" aria-expanded="${!isCollapsed}">
           <div class="utg-header-left">
+            <span class="briefing-drag-handle" title="按住上下拖曳排序" aria-label="拖曳排序">⋮⋮</span>
             <span class="source-badge" style="background:${teachingColor};color:${teachingInk}">教學進度</span>
-            <span class="utg-title">${isNext ? '下堂課教學進度' : '今日教學進度'}</span>
+            <span class="utg-title">${itemTitle}</span>
             <span class="utg-count-badge">${countLabel}</span>
+            ${buildBriefingItemTagsHtml(itemKey)}
           </div>
-          <span class="utg-toggle-hint">${isCollapsed ? '展開 ▾' : '收合 ▴'}</span>
+          <div class="utg-header-right">
+            <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤（隔日自動清空）" aria-label="設定標籤">🏷</button>
+            <span class="utg-toggle-hint">${isCollapsed ? '展開 ▾' : '收合 ▴'}</span>
+          </div>
         </div>
         <div class="utg-groups"></div>
       `;
 
       const headerEl = li.querySelector('.utg-header');
       const toggleHintEl = li.querySelector('.utg-toggle-hint');
-      const toggleCollapse = () => {
+      const toggleCollapse = (e) => {
+        if (e && (e.target.closest('.briefing-drag-handle') || e.target.closest('[data-briefing-tag]'))) return;
         const nextCollapsed = !briefingTeachingCollapsed[collapseKey];
         briefingTeachingCollapsed[collapseKey] = nextCollapsed;
         li.classList.toggle('is-collapsed', nextCollapsed);
@@ -1835,6 +2332,11 @@
           e.preventDefault();
           toggleCollapse();
         }
+      });
+
+      li.querySelector('[data-briefing-tag]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openBriefingItemTagModal(itemKey, itemTitle);
       });
 
       const groupsWrap = li.querySelector('.utg-groups');
@@ -1884,7 +2386,7 @@
         groupsWrap.appendChild(slotRow);
       });
 
-      listEl.appendChild(li);
+      briefingEntries.push({ key: itemKey, el: li });
     };
 
     appendMergedTeachingEntry(todayTeachingGroups, false);
@@ -1913,6 +2415,7 @@
 
     upcoming7Days.forEach(evt => {
       rowCount++;
+      const itemKey = `event__${evt.id}`;
       const endDate = getEventEndDate(evt);
       const totalDays = diffDays(evt.date, endDate) + 1;
       const isOngoing = today >= evt.date && today <= endDate;
@@ -1942,10 +2445,12 @@
       ].filter(Boolean);
 
       const src = getSourceById(evt.sourceId);
+      const hasTags = getBriefingItemTagIds(itemKey).length > 0;
       const li = document.createElement('li');
       li.className = 'unified-row';
       li.style.borderLeft = `4px solid ${src.color}`;
       li.innerHTML = `
+        <span class="briefing-drag-handle" title="按住上下拖曳排序" aria-label="拖曳排序">⋮⋮</span>
         <label class="unified-check-label">
           <input type="checkbox" class="briefing-checkbox" />
           <div class="unified-body">
@@ -1954,10 +2459,12 @@
               <span class="origin-tag origin-event">活動</span>
               <span class="unified-content-title">${escapeHtml(evt.name)}</span>
               <span class="unified-sub-pill${isUrgent ? ' urgent' : ''}">${dayText}</span>
+              ${buildBriefingItemTagsHtml(itemKey)}
             </div>
             <div class="unified-sub-line">${escapeHtml(metaParts.join('｜'))}</div>
           </div>
         </label>
+        <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤" aria-label="設定標籤">🏷</button>
       `;
 
       li.querySelector('input').addEventListener('change', (e) => {
@@ -1965,7 +2472,12 @@
         openEventResolveModal(evt);
       });
 
-      listEl.appendChild(li);
+      li.querySelector('[data-briefing-tag]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openBriefingItemTagModal(itemKey, evt.name);
+      });
+
+      briefingEntries.push({ key: itemKey, el: li });
     });
 
     // 3. 待辦事項（未設定提醒日則立即顯示；有設定提醒日則於該日起顯示；排除今日已隱藏者）
@@ -1984,17 +2496,20 @@
 
     visibleTodos.forEach(todo => {
       rowCount++;
+      const itemKey = `todo__${todo.id}`;
       const src = getSourceById(todo.sourceId);
       const subParts = [
         todo.content ? todo.content : '',
         todo.note ? `備註：${todo.note}` : '',
         todo.lastWorkedDate ? `上次推進：${todo.lastWorkedDate}` : ''
       ].filter(Boolean);
+      const hasTags = getBriefingItemTagIds(itemKey).length > 0;
 
       const li = document.createElement('li');
       li.className = 'unified-row';
       li.style.borderLeft = `4px solid ${src.color}`;
       li.innerHTML = `
+        <span class="briefing-drag-handle" title="按住上下拖曳排序" aria-label="拖曳排序">⋮⋮</span>
         <label class="unified-check-label">
           <input type="checkbox" class="briefing-checkbox" />
           <div class="unified-body">
@@ -2003,10 +2518,12 @@
               <span class="origin-tag origin-todo">待辦</span>
               <span class="unified-content-title">${escapeHtml(todo.title)}</span>
               <span class="date-tag">（${escapeHtml(todo.date)}）</span>
+              ${buildBriefingItemTagsHtml(itemKey)}
             </div>
             ${subParts.length ? `<div class="unified-sub-line">${escapeHtml(subParts.join('｜'))}</div>` : ''}
           </div>
         </label>
+        <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤" aria-label="設定標籤">🏷</button>
       `;
 
       li.querySelector('input').addEventListener('change', (e) => {
@@ -2014,7 +2531,19 @@
         openTodoResolveModal(todo);
       });
 
-      listEl.appendChild(li);
+      li.querySelector('[data-briefing-tag]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openBriefingItemTagModal(itemKey, todo.title);
+      });
+
+      briefingEntries.push({ key: itemKey, el: li });
+    });
+
+    // 依自訂順序渲染（尚未排過的新事項自動置頂）
+    const orderedEntries = sortBriefingEntries(briefingEntries);
+    orderedEntries.forEach(entry => {
+      entry.el.dataset.briefingKey = entry.key;
+      listEl.appendChild(entry.el);
     });
 
     document.getElementById('briefingTodayCount').textContent = rowCount;
@@ -2091,15 +2620,15 @@
     });
 
     const eventSummary = upcoming7Days.map(evt => {
-    const endDate = getEventEndDate(evt);
-    const totalDays = diffDays(evt.date, endDate) + 1;
-    const isOngoing = today >= evt.date && today <= endDate;
-    const daysLeft = diffDays(today, evt.date);
-    const dayText = isOngoing
-      ? (totalDays > 1 ? `進行中第${diffDays(evt.date, today) + 1}/${totalDays}天` : '今天')
-      : (daysLeft === 1 ? '明天' : `${daysLeft}天後`);
-    return `[${dayText}・${formatEventDateRange(evt)}] ${evt.name}${evt.time ? ` 時間:${evt.time}` : ''}${evt.location ? ` 地點:${evt.location}` : ''}${evt.note ? ` 備註:${evt.note}` : ''}`;
-  });
+      const endDate = getEventEndDate(evt);
+      const totalDays = diffDays(evt.date, endDate) + 1;
+      const isOngoing = today >= evt.date && today <= endDate;
+      const daysLeft = diffDays(today, evt.date);
+      const dayText = isOngoing
+        ? (totalDays > 1 ? `進行中第${diffDays(evt.date, today) + 1}/${totalDays}天` : '今天')
+        : (daysLeft === 1 ? '明天' : `${daysLeft}天後`);
+      return `[${dayText}・${formatEventDateRange(evt)}] ${evt.name}${evt.time ? ` 時間:${evt.time}` : ''}${evt.location ? ` 地點:${evt.location}` : ''}${evt.note ? ` 備註:${evt.note}` : ''}`;
+    });
 
     const todoSummary = visibleTodos.map(todo => {
       const src = getSourceById(todo.sourceId);

@@ -6984,3 +6984,162 @@ input[type="date"] {
     display: none;
   }
 }
+
+/* ==================== 00 Today's Briefing：極簡上下拖曳把手與多選標籤 ==================== */
+.briefing-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#briefingUnifiedList .unified-row:not(.unified-teaching-group) {
+  padding: 12px 10px 12px 6px;
+  gap: 6px;
+  align-items: center;
+}
+
+#briefingUnifiedList .unified-teaching-group {
+  padding: 12px 12px 12px 8px;
+}
+
+.briefing-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  min-height: 26px;
+  align-self: stretch;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  opacity: 0.45;
+  font-size: 12px;
+  letter-spacing: -2px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  border-radius: 3px;
+  transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.briefing-drag-handle:hover,
+.briefing-drag-handle:active {
+  opacity: 1;
+  color: var(--accent);
+  background: rgba(91, 110, 92, 0.1);
+}
+
+.briefing-drag-handle:active {
+  cursor: grabbing;
+}
+
+.utg-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.briefing-row-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12.5px;
+  line-height: 1;
+  opacity: 0.42;
+  transition: opacity 0.15s, background-color 0.15s, border-color 0.15s;
+}
+
+.briefing-row-tag-btn:hover,
+.briefing-row-tag-btn.has-tags {
+  opacity: 0.92;
+}
+
+.briefing-row-tag-btn:hover {
+  background: var(--bg-card);
+  border-color: var(--border-strong);
+}
+
+.briefing-item-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 99px;
+  line-height: 1.45;
+  white-space: nowrap;
+  border: 1px solid rgba(51, 48, 46, 0.1);
+}
+
+/* 拖曳排序中的佔位與浮動卡片 */
+#briefingUnifiedList .unified-row.is-drag-placeholder {
+  opacity: 0.28;
+  border: 1.5px dashed var(--accent);
+  background: var(--accent-soft);
+}
+
+.briefing-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  list-style: none;
+  margin: 0;
+  box-shadow: 0 12px 28px rgba(51, 48, 46, 0.2);
+  opacity: 0.95;
+  transform: scale(1.01);
+}
+
+/* 事項多選標籤彈窗 */
+.briefing-tag-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.briefing-tag-option-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-soft);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.briefing-tag-option-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.briefing-tag-option-btn.is-selected {
+  border-color: rgba(51, 48, 46, 0.28);
+  box-shadow: 0 2px 6px rgba(51, 48, 46, 0.14);
+}
+
+#newBriefingTagColorPresets .swatch {
+  box-shadow: inset 0 0 0 1px rgba(51, 48, 46, 0.14);
+}
+
+@media (max-width: 720px) {
+  .briefing-drag-handle {
+    width: 16px;
+    opacity: 0.65;
+  }
+
+  .briefing-row-tag-btn {
+    opacity: 0.72;
+  }
+}
