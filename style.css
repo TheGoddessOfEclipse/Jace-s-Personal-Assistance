@@ -7143,3 +7143,53 @@ input[type="date"] {
     opacity: 0.72;
   }
 }
+
+/* ==================== 00 Briefing：教學卡整體勾選框對齊 ＋ 待辦／活動詳情預設收合 ==================== */
+#briefingUnifiedList .unified-row:not(.unified-teaching-group) {
+  align-items: flex-start;
+}
+
+#briefingUnifiedList .unified-teaching-group {
+  padding: 12px 10px 12px 6px;
+}
+
+.utg-group-checkbox {
+  margin: 0 6px 0 0;
+  flex-shrink: 0;
+}
+
+.briefing-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.briefing-expand-btn {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.briefing-expand-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+#briefingUnifiedList .unified-row .unified-sub-line {
+  display: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+#briefingUnifiedList .unified-row.is-sub-expanded .unified-sub-line {
+  display: block;
+}

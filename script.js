@@ -34,6 +34,8 @@
   let currentBriefingView = 'today'; // 'today' | 'history'
   let briefingTeachingCollapsed = { today: true, next: true };
   let activeBriefingTagKey = '';
+  let briefingExpandedKeys = new Set();
+  let pendingPlanResolveItems = [];
   const BRIEFING_TAG_COLOR_PRESETS = [
     '#C27A63', '#5B6E5C', '#6E7F91', '#B9985A', '#7B7493', '#B57B84',
     '#4F7772', '#D18B47', '#C76D7E', '#526D82', '#9C8265', '#7D8B64',
@@ -1254,32 +1256,36 @@
     });
 
     // ---------- 教學進度處理詢問視窗 ----------
+// ---------- 教學進度處理詢問視窗（支援單項與整張工作卡批次處理） ----------
     on('resolvePlanSeenBtn', 'click', () => {
-      const clsId = document.getElementById('resolvePlanClassId').value;
-      const itemId = document.getElementById('resolvePlanItemId').value;
-      const cls = state.teaching.classes.find(c => c.id === clsId);
-      const item = cls && cls.items.find(i => i.id === itemId);
-      if (!item) return;
-      item.dismissedDate = getTodayStr();
+      if (!pendingPlanResolveItems.length) return;
+      const today = getTodayStr();
+      const title = document.getElementById('resolvePlanTitleDisplay').textContent;
+      pendingPlanResolveItems.forEach(({ item }) => {
+        item.dismissedDate = today;
+      });
+      pendingPlanResolveItems = [];
       saveState();
       closeModal('planResolveModal');
       renderBriefing();
-      showToast(`「${item.name}」今日不再提醒，明日將自動恢復`);
+      showToast(`「${title}」今日不再提醒，明日將自動恢復`);
     });
 
     on('resolvePlanCompleteBtn', 'click', () => {
-      const clsId = document.getElementById('resolvePlanClassId').value;
-      const itemId = document.getElementById('resolvePlanItemId').value;
-      const cls = state.teaching.classes.find(c => c.id === clsId);
-      const item = cls && cls.items.find(i => i.id === itemId);
-      if (!item) return;
-      item.completed = true;
-      item.completedAt = getTodayStr();
-      item.dismissedDate = null;
+      if (!pendingPlanResolveItems.length) return;
+      const today = getTodayStr();
+      const title = document.getElementById('resolvePlanTitleDisplay').textContent;
+      const count = pendingPlanResolveItems.length;
+      pendingPlanResolveItems.forEach(({ item }) => {
+        item.completed = true;
+        item.completedAt = today;
+        item.dismissedDate = null;
+      });
+      pendingPlanResolveItems = [];
       saveState();
       closeModal('planResolveModal');
       renderAll();
-      showToast(`已標記「${item.name}」為完成`);
+      showToast(count > 1 ? `已將「${title}」全部標記為完成並同步至教學進度` : `已標記「${title}」為完成`);
     });
 
     // ---------- 待辦處理詢問視窗（3 選項） ----------
@@ -1388,9 +1394,29 @@
   }
 
   function openPlanResolveModal(cls, item) {
+    pendingPlanResolveItems = [{ cls, item }];
     document.getElementById('resolvePlanClassId').value = cls.id;
     document.getElementById('resolvePlanItemId').value = item.id;
     document.getElementById('resolvePlanTitleDisplay').textContent = `${cls.name}｜${item.name}`;
+    const completeTitle = document.querySelector('#resolvePlanCompleteBtn .resolve-opt-title');
+    const completeDesc = document.querySelector('#resolvePlanCompleteBtn .resolve-opt-desc');
+    if (completeTitle) completeTitle.textContent = '✓ 代表已完成';
+    if (completeDesc) completeDesc.textContent = '標記此教學事項為已完成，並同步更新至教學進度表與歷史紀錄。';
+    openModal('planResolveModal');
+  }
+
+  function openPlanGroupResolveModal(title, groups) {
+    pendingPlanResolveItems = [];
+    groups.forEach(({ cls, items }) => {
+      items.forEach(item => pendingPlanResolveItems.push({ cls, item }));
+    });
+    document.getElementById('resolvePlanClassId').value = '';
+    document.getElementById('resolvePlanItemId').value = '';
+    document.getElementById('resolvePlanTitleDisplay').textContent = `${title}（共 ${pendingPlanResolveItems.length} 項）`;
+    const completeTitle = document.querySelector('#resolvePlanCompleteBtn .resolve-opt-title');
+    const completeDesc = document.querySelector('#resolvePlanCompleteBtn .resolve-opt-desc');
+    if (completeTitle) completeTitle.textContent = '✓ 代表全部已完成';
+    if (completeDesc) completeDesc.textContent = '將這張工作卡內的全部教學事項標記為已完成，並同步更新至教學進度表與工作紀錄。';
     openModal('planResolveModal');
   }
 
@@ -2303,6 +2329,7 @@
         <div class="utg-header" role="button" tabindex="0" aria-expanded="${!isCollapsed}">
           <div class="utg-header-left">
             <span class="briefing-drag-handle" title="按住上下拖曳排序" aria-label="拖曳排序">⋮⋮</span>
+            <input type="checkbox" class="briefing-checkbox utg-group-checkbox" ${allDone ? 'checked' : ''} title="勾選以標記本卡全部已完成或今日不再顯示" aria-label="處理${itemTitle}" />
             <span class="source-badge" style="background:${teachingColor};color:${teachingInk}">教學進度</span>
             <span class="utg-title">${itemTitle}</span>
             <span class="utg-count-badge">${countLabel}</span>
@@ -2316,10 +2343,30 @@
         <div class="utg-groups"></div>
       `;
 
+      const groupCheckbox = li.querySelector('.utg-group-checkbox');
+      groupCheckbox.addEventListener('click', (e) => e.stopPropagation());
+      groupCheckbox.addEventListener('change', (e) => {
+        e.stopPropagation();
+        if (e.target.checked) {
+          e.target.checked = false;
+          openPlanGroupResolveModal(itemTitle, groups);
+          return;
+        }
+        const allItems = [];
+        groups.forEach(g => g.items.forEach(it => allItems.push(it)));
+        allItems.forEach(it => {
+          it.completed = false;
+          it.completedAt = null;
+        });
+        saveState();
+        renderAll();
+        showToast(`已恢復「${itemTitle}」共 ${allItems.length} 項為未完成`);
+      });
+
       const headerEl = li.querySelector('.utg-header');
       const toggleHintEl = li.querySelector('.utg-toggle-hint');
       const toggleCollapse = (e) => {
-        if (e && (e.target.closest('.briefing-drag-handle') || e.target.closest('[data-briefing-tag]'))) return;
+        if (e && (e.target.closest('.briefing-drag-handle') || e.target.closest('[data-briefing-tag]') || e.target.closest('.utg-group-checkbox'))) return;
         const nextCollapsed = !briefingTeachingCollapsed[collapseKey];
         briefingTeachingCollapsed[collapseKey] = nextCollapsed;
         li.classList.toggle('is-collapsed', nextCollapsed);
@@ -2446,8 +2493,9 @@
 
       const src = getSourceById(evt.sourceId);
       const hasTags = getBriefingItemTagIds(itemKey).length > 0;
+      const isSubExpanded = briefingExpandedKeys.has(itemKey);
       const li = document.createElement('li');
-      li.className = 'unified-row';
+      li.className = `unified-row${isSubExpanded ? ' is-sub-expanded' : ''}`;
       li.style.borderLeft = `4px solid ${src.color}`;
       li.innerHTML = `
         <span class="briefing-drag-handle" title="按住上下拖曳排序" aria-label="拖曳排序">⋮⋮</span>
@@ -2464,7 +2512,10 @@
             <div class="unified-sub-line">${escapeHtml(metaParts.join('｜'))}</div>
           </div>
         </label>
-        <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤" aria-label="設定標籤">🏷</button>
+        <div class="briefing-row-actions">
+          <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤" aria-label="設定標籤">🏷</button>
+          <button type="button" class="briefing-expand-btn" data-briefing-expand aria-expanded="${isSubExpanded}">${isSubExpanded ? '收合 ▴' : '展開 ▾'}</button>
+        </div>
       `;
 
       li.querySelector('input').addEventListener('change', (e) => {
@@ -2475,6 +2526,17 @@
       li.querySelector('[data-briefing-tag]').addEventListener('click', (e) => {
         e.stopPropagation();
         openBriefingItemTagModal(itemKey, evt.name);
+      });
+
+      const evtExpandBtn = li.querySelector('[data-briefing-expand]');
+      evtExpandBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextExpanded = !briefingExpandedKeys.has(itemKey);
+        if (nextExpanded) briefingExpandedKeys.add(itemKey);
+        else briefingExpandedKeys.delete(itemKey);
+        li.classList.toggle('is-sub-expanded', nextExpanded);
+        evtExpandBtn.setAttribute('aria-expanded', String(nextExpanded));
+        evtExpandBtn.textContent = nextExpanded ? '收合 ▴' : '展開 ▾';
       });
 
       briefingEntries.push({ key: itemKey, el: li });
@@ -2505,8 +2567,10 @@
       ].filter(Boolean);
       const hasTags = getBriefingItemTagIds(itemKey).length > 0;
 
+      const hasSub = subParts.length > 0;
+      const isSubExpanded = hasSub && briefingExpandedKeys.has(itemKey);
       const li = document.createElement('li');
-      li.className = 'unified-row';
+      li.className = `unified-row${isSubExpanded ? ' is-sub-expanded' : ''}`;
       li.style.borderLeft = `4px solid ${src.color}`;
       li.innerHTML = `
         <span class="briefing-drag-handle" title="按住上下拖曳排序" aria-label="拖曳排序">⋮⋮</span>
@@ -2520,10 +2584,13 @@
               <span class="date-tag">（${escapeHtml(todo.date)}）</span>
               ${buildBriefingItemTagsHtml(itemKey)}
             </div>
-            ${subParts.length ? `<div class="unified-sub-line">${escapeHtml(subParts.join('｜'))}</div>` : ''}
+            ${hasSub ? `<div class="unified-sub-line">${escapeHtml(subParts.join('｜'))}</div>` : ''}
           </div>
         </label>
-        <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤" aria-label="設定標籤">🏷</button>
+        <div class="briefing-row-actions">
+          <button type="button" class="briefing-row-tag-btn${hasTags ? ' has-tags' : ''}" data-briefing-tag title="設定標籤" aria-label="設定標籤">🏷</button>
+          ${hasSub ? `<button type="button" class="briefing-expand-btn" data-briefing-expand aria-expanded="${isSubExpanded}">${isSubExpanded ? '收合 ▴' : '展開 ▾'}</button>` : ''}
+        </div>
       `;
 
       li.querySelector('input').addEventListener('change', (e) => {
@@ -2535,6 +2602,19 @@
         e.stopPropagation();
         openBriefingItemTagModal(itemKey, todo.title);
       });
+
+      const todoExpandBtn = li.querySelector('[data-briefing-expand]');
+      if (todoExpandBtn) {
+        todoExpandBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const nextExpanded = !briefingExpandedKeys.has(itemKey);
+          if (nextExpanded) briefingExpandedKeys.add(itemKey);
+          else briefingExpandedKeys.delete(itemKey);
+          li.classList.toggle('is-sub-expanded', nextExpanded);
+          todoExpandBtn.setAttribute('aria-expanded', String(nextExpanded));
+          todoExpandBtn.textContent = nextExpanded ? '收合 ▴' : '展開 ▾';
+        });
+      }
 
       briefingEntries.push({ key: itemKey, el: li });
     });
