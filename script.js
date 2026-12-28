@@ -6948,16 +6948,33 @@
 
     gb.gradeColumns.forEach(col => {
       const passScore = getColPassScore(col);
+      const origScore = parseNumericScore(stuScores[col.id]);
+      const meta = getScoreMeta(gb, studentId, col.id);
       const effScore = getEffectiveScore(gb, studentId, col.id);
-      if (effScore !== null && effScore < passScore) {
-        const origScore = parseNumericScore(stuScores[col.id]);
-        const meta = getScoreMeta(gb, studentId, col.id);
+
+      if (meta.absent && meta.makeupScore === null) {
+        failingExams.push({
+          colId: col.id,
+          title: col.title,
+          date: col.date || '',
+          score: null,
+          passScore,
+          isAbsent: true,
+          absentReason: meta.absentReason || '',
+          isMakeup: false,
+          origLabel: '',
+          note: stuNotes[col.id] || '',
+          muted: isAlertMuted(gb, 'grades', studentId, col.id)
+        });
+      } else if (effScore !== null && effScore < passScore) {
         failingExams.push({
           colId: col.id,
           title: col.title,
           date: col.date || '',
           score: effScore,
           passScore,
+          isAbsent: false,
+          absentReason: '',
           isMakeup: meta.makeupScore !== null,
           origLabel: meta.makeupScore !== null ? buildMakeupOriginLabel(origScore, meta) : '',
           note: stuNotes[col.id] || '',
@@ -7005,7 +7022,7 @@
 
     if (hasLight) {
       const tipParts = [];
-      if (details.activeExamCount > 0) tipParts.push(`考試未達標 ${details.activeExamCount} 項`);
+      if (details.activeExamCount > 0) tipParts.push(`考試未達標/未到考 ${details.activeExamCount} 項`);
       if (details.activeHwCount > 0) tipParts.push(`作業缺交/須訂正 ${details.activeHwCount} 項`);
       btn.title = `紅燈提醒：${tipParts.join('、')}（點擊查看明細或手動關燈）`;
       btn.innerHTML = `<span class="gb-red-light-dot" aria-hidden="true"></span><span>${escapeHtml(stu.name)}</span>`;
@@ -7215,12 +7232,19 @@
       details.failingExams.forEach(item => {
         const row = document.createElement('div');
         row.className = `gb-alert-item-row${item.muted ? ' is-muted' : ''}`;
-        const metaParts = [
-          item.date ? `日期：${item.date}` : '',
-          `成績：${item.score} 分（標準 ${item.passScore} 分）`,
-          item.isMakeup ? `補考（${item.origLabel}）` : '',
-          item.note ? `備註：${item.note}` : ''
-        ].filter(Boolean);
+        const metaParts = item.isAbsent
+          ? [
+              item.date ? `日期：${item.date}` : '',
+              '狀態：未到考',
+              item.absentReason ? `原因：${item.absentReason}` : '',
+              item.note ? `備註：${item.note}` : ''
+            ].filter(Boolean)
+          : [
+              item.date ? `日期：${item.date}` : '',
+              `成績：${item.score} 分（標準 ${item.passScore} 分）`,
+              item.isMakeup ? `補考（${item.origLabel}）` : '',
+              item.note ? `備註：${item.note}` : ''
+            ].filter(Boolean);
 
         row.innerHTML = `
           <div class="gb-alert-item-info">
@@ -7240,7 +7264,7 @@
           saveState();
           renderGbStudentAlertModal();
           renderGradebook();
-          showToast(item.muted ? `已恢復「${item.title}」紅燈提醒` : `已關閉「${item.title}」紅燈（成績紀錄仍保留）`);
+          showToast(item.muted ? `已恢復「${item.title}」紅燈提醒` : `已關閉「${item.title}」紅燈（考試紀錄仍保留）`);
         });
 
         examsList.appendChild(row);
