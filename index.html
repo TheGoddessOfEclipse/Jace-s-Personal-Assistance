@@ -4,10 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jace's Personal Assistance 傑森的線上秘書</title>
+  <meta name="theme-color" content="#5B6E5C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="傑森秘書" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=46" />
+  <link rel="stylesheet" href="style.css?v=47" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -618,7 +625,7 @@
       <div class="modal-body">
         <div class="add-source-row">
           <input type="text" id="newSourceName" placeholder="輸入新來源名稱（如：英語領域）" />
-          <input type="color" id="newSourceColor" value="#5B6E5C" title="自訂顏色" />
+          <input type="color" id="newSourceColor" value="#2E8B67" title="自訂顏色" />
           <button type="button" id="addSourceBtn" class="btn-primary">新增</button>
         </div>
         <div id="newSourceColorPresets" class="new-source-swatches"></div>
@@ -972,7 +979,7 @@
         <div id="sourceColorSwatches" class="source-color-grid"></div>
         <div class="source-custom-color-row">
           <span>自訂其他顏色</span>
-          <input type="color" id="sourceCustomColorInput" value="#5B6E5C" />
+          <input type="color" id="sourceCustomColorInput" value="#2E8B67" />
         </div>
       </div>
       <div class="modal-footer">
@@ -1195,7 +1202,7 @@
         <div id="cellColorSwatches" class="cell-color-grid"></div>
         <div class="source-custom-color-row">
           <span>自訂其他底色</span>
-          <input type="color" id="cellCustomColorInput" value="#EEF4EC" />
+          <input type="color" id="cellCustomColorInput" value="#E4F3E5" />
         </div>
       </div>
       <div class="modal-footer space-between">
@@ -1432,7 +1439,7 @@
         <div class="field">
           <label for="gbNewStatusInput">新狀態名稱 *</label>
           <div class="gb-status-add-row">
-            <input type="color" id="gbNewStatusColorInput" value="#E7EDF5" title="自訂狀態顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
+            <input type="color" id="gbNewStatusColorInput" value="#C2E0FF" title="自訂狀態顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
             <input type="text" id="gbNewStatusInput" placeholder="例如：補交、請假免交、缺頁" />
             <button type="button" id="gbSaveNewStatusBtn" class="btn-primary">新增</button>
           </div>
@@ -1466,7 +1473,7 @@
         <div id="gbStatusColorSwatches" class="source-color-grid"></div>
         <div class="source-custom-color-row">
           <span>自訂其他顏色</span>
-          <input type="color" id="gbStatusCustomColorInput" value="#E7EDF5" />
+          <input type="color" id="gbStatusCustomColorInput" value="#C2E0FF" />
         </div>
       </div>
       <div class="modal-footer">
@@ -1644,7 +1651,7 @@
         <div class="field">
           <label for="newTeachingTypeName">新增教學屬性</label>
           <div class="gb-status-add-row">
-            <input type="color" id="newTeachingTypeColor" value="#D8E4EE" title="選擇屬性代表色" style="width:42px;height:36px;padding:2px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:#fff;cursor:pointer;" />
+            <input type="color" id="newTeachingTypeColor" value="#C2E0FF" title="選擇屬性代表色" style="width:42px;height:36px;padding:2px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:#fff;cursor:pointer;" />
             <input type="text" id="newTeachingTypeName" placeholder="例如：進度、作業、檢討、考試、練習" />
             <button type="button" id="addTeachingTypeBtn" class="btn-primary">＋ 新增</button>
           </div>
@@ -1674,7 +1681,7 @@
         <div id="teachingTypeColorSwatches" class="source-color-grid"></div>
         <div class="field" style="margin-top:4px;">
           <label for="teachingTypeCustomColorInput">或自訂任意顏色</label>
-          <input type="color" id="teachingTypeCustomColorInput" value="#D8E4EE" style="width:100%;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:#fff;cursor:pointer;" />
+          <input type="color" id="teachingTypeCustomColorInput" value="#C2E0FF" style="width:100%;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:#fff;cursor:pointer;" />
         </div>
       </div>
       <div class="modal-footer">
@@ -1693,7 +1700,7 @@
         <div class="field">
           <label for="newBriefingTagName">新增標籤</label>
           <div class="gb-status-add-row">
-            <input type="color" id="newBriefingTagColor" value="#C27A63" title="選擇標籤顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
+            <input type="color" id="newBriefingTagColor" value="#E05A47" title="選擇標籤顏色" style="width:40px;height:36px;padding:2px;flex:0 0 40px;" />
             <input type="text" id="newBriefingTagName" placeholder="例如：急件、今日必辦、等回覆、影印" />
             <button type="button" id="addBriefingTagBtn" class="btn-primary">＋ 新增</button>
           </div>
@@ -1723,7 +1730,7 @@
         <div id="briefingTagColorSwatches" class="source-color-grid"></div>
         <div class="source-custom-color-row">
           <span>自訂其他顏色</span>
-          <input type="color" id="briefingTagCustomColorInput" value="#C27A63" />
+          <input type="color" id="briefingTagCustomColorInput" value="#E05A47" />
         </div>
       </div>
       <div class="modal-footer">
@@ -1757,6 +1764,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="script.js?v=63"></script>
+  <script type="module" src="script.js?v=64"></script>
 </body>
 </html>

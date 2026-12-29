@@ -224,7 +224,6 @@ h3 {
 
 /* 電腦版維持透明結構與隱藏行動端專屬元件 */
 .header-actions-row,
-.mobile-sheet-wrap,
 .chip-content-scroll,
 .mobile-card-details-wrap,
 .mobile-details-content {
@@ -234,11 +233,6 @@ h3 {
 .mobile-only-btn,
 .chip-move-btn,
 .chip-more-btn,
-.mobile-teaching-actions,
-.mobile-sheet-header,
-.mobile-sheet-footer,
-.mobile-current-class-row,
-.mobile-class-dropdown-wrap,
 .card-more-btn,
 .mobile-details-toggle,
 .mobile-only-event-date,
@@ -2735,189 +2729,6 @@ input[type="color"] {
     align-items: center;
   }
 
-  /* 教學平台：班級標頭三列 ＋ 下拉選單 */
-  .class-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding: 12px;
-    margin-bottom: 10px;
-    overflow: visible;
-  }
-
-  .class-bar-left {
-    display: none;
-  }
-
-  .mobile-current-class-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .mobile-class-label {
-    font-size: 12.5px;
-    color: var(--ink-muted);
-    font-weight: 500;
-  }
-
-  .mobile-current-class-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 12px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: #FFFFFF;
-    font-size: 13.5px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-  }
-
-  .class-bar-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    width: 100%;
-  }
-
-  .class-bar-actions > button,
-  .mobile-class-switch-btn {
-    width: 100%;
-    justify-content: center;
-    padding: 8px 10px;
-    font-size: 13px;
-  }
-
-  .mobile-class-dropdown-wrap {
-    display: block;
-    position: relative;
-    width: 100%;
-  }
-
-  .mobile-class-switch-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
-
-  .mobile-class-switch-btn .dropdown-caret {
-    font-size: 11px;
-    opacity: 0.75;
-  }
-
-  .mobile-class-dropdown-menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    min-width: 100%;
-    max-height: 220px;
-    overflow-y: auto;
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
-    padding: 4px;
-    z-index: 95;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .mobile-class-dropdown-menu.hidden {
-    display: none;
-  }
-
-  .mobile-class-option {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 9px 12px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-primary);
-    font-size: 13.5px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .mobile-class-option.active {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  /* 教學平台：設定、新增、總覽按鈕列與彈窗 */
-  .mobile-teaching-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr auto;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .mobile-teaching-actions button {
-    padding: 9px 8px;
-    font-size: 13px;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  .mobile-sheet-wrap {
-    display: none;
-  }
-
-  .mobile-sheet-wrap.is-open {
-    display: flex;
-    position: fixed;
-    inset: 0;
-    z-index: 120;
-    background: rgba(51, 48, 46, 0.5);
-    backdrop-filter: blur(2px);
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-  }
-
-  .mobile-sheet-wrap.is-open > .card {
-    width: 100%;
-    max-width: 520px;
-    max-height: 86vh;
-    overflow-y: auto;
-    margin: 0;
-    padding: 18px;
-    box-shadow: var(--shadow-md);
-  }
-
-  .mobile-sheet-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-bottom: 10px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--border);
-    font-family: var(--font-serif);
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--ink-primary);
-  }
-
-  .mobile-sheet-footer {
-    display: block;
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
-  }
-
-  .desktop-only-title {
-    display: none;
-  }
-
   /* 教學平台：固定課表視窗 ＋ 下方待排區 */
   .teaching-layout {
     display: flex;
@@ -4073,7 +3884,7 @@ input[type="color"] {
   font-size: var(--note-fs-size, 16px);
   line-height: 1.95;
   color: var(--ink-primary);
-  white-space: pre-wrap;
+  white-space: normal;
   word-break: break-word;
 }
 
@@ -4228,10 +4039,6 @@ input[type="color"] {
 }
 
 /* 全螢幕閱讀模式：支援清單、縮排、粗體與底線 */
-.note-fs-content {
-  white-space: normal;
-}
-
 .note-fs-content p,
 .note-fs-content div,
 .note-fs-content li {
@@ -4467,38 +4274,6 @@ input[type="date"] {
   .todo-search-panel {
     grid-template-columns: 1fr;
   }
-}
-
-/* 全螢幕課表總覽：進度方塊依字數自適應寬度，多項目自動並排 */
-.ov-items {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  align-content: flex-start;
-  gap: 4px;
-}
-
-.ov-chip {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: auto;
-  max-width: 100%;
-  padding: 3px 7px;
-}
-
-.ov-chip-top {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  width: auto;
-  max-width: 100%;
-}
-
-.ov-chip-desc {
-  width: 100%;
 }
 
 @media (max-width: 720px) {
@@ -5445,8 +5220,8 @@ input[type="date"] {
 
 /* 編輯模式：分數輸入（保留上下拉把）＋ 單科備註按鈕 */
 .gb-score-cell.is-editing-col {
-  min-width: 144px;
-  padding: 5px 7px !important;
+  min-width: 162px;
+  padding: 6px 7px !important;
 }
 
 .gb-score-edit-wrap {
@@ -5561,11 +5336,6 @@ input[type="date"] {
 }
 
 /* ==================== 成績管理：未到考與補考功能樣式 ==================== */
-.gb-score-cell.is-editing-col {
-  min-width: 162px;
-  padding: 6px 7px !important;
-}
-
 .gb-score-edit-wrap .gb-score-input:disabled {
   background: #F4F1EC;
   color: var(--ink-muted);
@@ -6996,11 +6766,11 @@ input[type="date"] {
 #briefingUnifiedList .unified-row:not(.unified-teaching-group) {
   padding: 12px 10px 12px 6px;
   gap: 6px;
-  align-items: center;
+  align-items: flex-start;
 }
 
 #briefingUnifiedList .unified-teaching-group {
-  padding: 12px 12px 12px 8px;
+  padding: 12px 10px 12px 6px;
 }
 
 .briefing-drag-handle {
@@ -7145,14 +6915,6 @@ input[type="date"] {
 }
 
 /* ==================== 00 Briefing：教學卡整體勾選框對齊 ＋ 待辦／活動詳情預設收合 ==================== */
-#briefingUnifiedList .unified-row:not(.unified-teaching-group) {
-  align-items: flex-start;
-}
-
-#briefingUnifiedList .unified-teaching-group {
-  padding: 12px 10px 12px 6px;
-}
-
 .utg-group-checkbox {
   margin: 0 6px 0 0;
   flex-shrink: 0;

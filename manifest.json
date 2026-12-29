@@ -1,0 +1,19 @@
+{
+  "name": "傑森的線上秘書 | Jace's Personal Assistance",
+  "short_name": "傑森秘書",
+  "description": "整合教學進度、成績管理、待辦事項、活動日曆、線上筆記本與工作統計的個人秘書平台。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F4EE",
+  "theme_color": "#5B6E5C",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
