@@ -6160,7 +6160,7 @@
   const ALLOWED_NOTE_TAGS = new Set(['b', 'strong', 'u', 'i', 'em', 'br', 'div', 'p', 'ul', 'ol', 'li', 'blockquote']);
 
   function isRichHtml(str = '') {
-    return /<(b|strong|u|i|em|br|div|p|ul|ol|li|blockquote)\b/i.test(str);
+    return /<(b|strong|u|i|em|br|div|p|ul|ol|li|blockquote|input)\b/i.test(str);
   }
 
   function sanitizeNoteHtml(rawHtml = '') {
@@ -6177,6 +6177,39 @@
       const tag = node.tagName.toLowerCase();
       if (tag === 'script' || tag === 'style' || tag === 'iframe') {
         return document.createDocumentFragment();
+      }
+
+      if (
+        node.classList.contains('note-check-item') ||
+        (tag === 'div' && node.querySelector(':scope > input[type="checkbox"]'))
+      ) {
+        const cb = node.querySelector('input[type="checkbox"]');
+        const isChecked = !!(
+          (cb && (cb.hasAttribute('checked') || cb.checked)) ||
+          node.classList.contains('is-checked')
+        );
+        const row = document.createElement('div');
+        row.className = `note-check-item${isChecked ? ' is-checked' : ''}`;
+        const newCb = document.createElement('input');
+        newCb.type = 'checkbox';
+        newCb.className = 'note-checkbox';
+        newCb.setAttribute('contenteditable', 'false');
+        if (isChecked) newCb.setAttribute('checked', '');
+        const textSpan = document.createElement('span');
+        textSpan.className = 'note-check-text';
+        Array.from(node.childNodes).forEach(child => {
+          if (child.nodeType === Node.ELEMENT_NODE) {
+            if (child.tagName.toLowerCase() === 'input') return;
+            if (child.classList.contains('note-check-text')) {
+              Array.from(child.childNodes).forEach(grand => textSpan.appendChild(cleanNode(grand)));
+              return;
+            }
+          }
+          textSpan.appendChild(cleanNode(child));
+        });
+        row.appendChild(newCb);
+        row.appendChild(textSpan);
+        return row;
       }
 
       if (ALLOWED_NOTE_TAGS.has(tag)) {
@@ -6234,6 +6267,14 @@
       const tag = node.tagName.toLowerCase();
       if (tag === 'br') return '\n';
 
+      if (node.classList && node.classList.contains('note-check-item')) {
+        const cb = node.querySelector('input[type="checkbox"]');
+        const checked = !!(node.classList.contains('is-checked') || (cb && cb.hasAttribute('checked')));
+        const textEl = node.querySelector('.note-check-text');
+        const innerText = textEl ? walk(textEl, depth).trim() : '';
+        return `${checked ? '☑' : '☐'} ${innerText}\n`;
+      }
+
       if (tag === 'ul' || tag === 'ol') {
         let idx = 0;
         const lines = [];
@@ -6281,6 +6322,18 @@
       } catch {}
       btn.classList.toggle('is-active', !!active);
     });
+
+    const checkBtn = toolbar.querySelector('[data-note-checklist]');
+    if (checkBtn) {
+      const sel = window.getSelection();
+      let inCheck = false;
+      if (sel && sel.rangeCount > 0) {
+        const node = sel.anchorNode;
+        const el = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+        inCheck = !!(el && el.closest && el.closest('.note-check-item'));
+      }
+      checkBtn.classList.toggle('is-active', inCheck);
+    }
   }
 
   function updateNoteModalRibbon() {
@@ -6444,6 +6497,93 @@
     const editorEl = document.getElementById('noteContent');
     const toolbarEl = document.getElementById('noteEditorToolbar');
 
+    const createNoteCheckItem = (innerHtml = '', isChecked = false) => {
+      const row = document.createElement('div');
+      row.className = `note-check-item${isChecked ? ' is-checked' : ''}`;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'note-checkbox';
+      cb.setAttribute('contenteditable', 'false');
+      if (isChecked) {
+        cb.checked = true;
+        cb.setAttribute('checked', '');
+      }
+      const textSpan = document.createElement('span');
+      textSpan.className = 'note-check-text';
+      textSpan.innerHTML = (innerHtml && innerHtml.trim() !== '') ? innerHtml : '<br>';
+      row.appendChild(cb);
+      row.appendChild(textSpan);
+      return row;
+    };
+
+    const placeCaretInElement = (el, atEnd = true) => {
+      const sel = window.getSelection();
+      if (!sel || !el) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(!atEnd);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    };
+
+    const toggleNoteChecklist = () => {
+      if (!editorEl) return;
+      if (document.activeElement !== editorEl) editorEl.focus();
+      const sel = window.getSelection();
+      const anchorNode = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
+
+      if (!anchorNode || !editorEl.contains(anchorNode)) {
+        const newRow = createNoteCheckItem('', false);
+        editorEl.appendChild(newRow);
+        placeCaretInElement(newRow.querySelector('.note-check-text'), false);
+        updateNoteToolbarState();
+        return;
+      }
+
+      const anchorEl = anchorNode.nodeType === Node.ELEMENT_NODE ? anchorNode : anchorNode.parentElement;
+      const existingRow = anchorEl && anchorEl.closest('.note-check-item');
+      if (existingRow && editorEl.contains(existingRow)) {
+        const textEl = existingRow.querySelector('.note-check-text');
+        const plainDiv = document.createElement('div');
+        plainDiv.innerHTML = (textEl && textEl.innerHTML.trim()) ? textEl.innerHTML : '<br>';
+        existingRow.replaceWith(plainDiv);
+        placeCaretInElement(plainDiv, true);
+        updateNoteToolbarState();
+        return;
+      }
+
+      let block = anchorEl;
+      while (block && block !== editorEl && block.parentElement !== editorEl) {
+        block = block.parentElement;
+      }
+
+      if (block && block !== editorEl && (block.tagName === 'DIV' || block.tagName === 'P')) {
+        const inner = block.innerHTML === '<br>' ? '' : block.innerHTML;
+        const newRow = createNoteCheckItem(inner, false);
+        block.replaceWith(newRow);
+        placeCaretInElement(newRow.querySelector('.note-check-text'), true);
+        updateNoteToolbarState();
+        return;
+      }
+
+      if (anchorNode.nodeType === Node.TEXT_NODE && anchorNode.parentElement === editorEl) {
+        const newRow = createNoteCheckItem(escapeHtml(anchorNode.nodeValue || ''), false);
+        anchorNode.replaceWith(newRow);
+        placeCaretInElement(newRow.querySelector('.note-check-text'), true);
+        updateNoteToolbarState();
+        return;
+      }
+
+      const newRow = createNoteCheckItem('', false);
+      if (block && block !== editorEl && block.parentElement === editorEl) {
+        block.after(newRow);
+      } else {
+        editorEl.appendChild(newRow);
+      }
+      placeCaretInElement(newRow.querySelector('.note-check-text'), false);
+      updateNoteToolbarState();
+    };
+
     if (toolbarEl && editorEl) {
       toolbarEl.querySelectorAll('[data-note-cmd]').forEach(btn => {
         btn.addEventListener('mousedown', (e) => e.preventDefault());
@@ -6455,11 +6595,86 @@
         });
       });
 
+      const checklistBtn = toolbarEl.querySelector('[data-note-checklist]');
+      if (checklistBtn) {
+        checklistBtn.addEventListener('mousedown', (e) => e.preventDefault());
+        checklistBtn.addEventListener('click', toggleNoteChecklist);
+      }
+
+      editorEl.addEventListener('change', (e) => {
+        const cb = e.target.closest('.note-checkbox');
+        if (!cb) return;
+        if (cb.checked) cb.setAttribute('checked', '');
+        else cb.removeAttribute('checked');
+        const row = cb.closest('.note-check-item');
+        if (row) row.classList.toggle('is-checked', cb.checked);
+      });
+
       editorEl.addEventListener('keydown', (e) => {
         if (e.key === 'Tab') {
           e.preventDefault();
           document.execCommand(e.shiftKey ? 'outdent' : 'indent', false, null);
           updateNoteToolbarState();
+          return;
+        }
+
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        const curNode = range.startContainer;
+        const curEl = curNode.nodeType === Node.ELEMENT_NODE ? curNode : curNode.parentElement;
+        const checkItem = curEl && curEl.closest('.note-check-item');
+        if (!checkItem || !editorEl.contains(checkItem)) return;
+
+        const textEl = checkItem.querySelector('.note-check-text') || checkItem;
+
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          const plainText = textEl.textContent.replace(/\u200B/g, '').trim();
+          if (!plainText) {
+            const plainDiv = document.createElement('div');
+            plainDiv.innerHTML = '<br>';
+            checkItem.replaceWith(plainDiv);
+            placeCaretInElement(plainDiv, false);
+            updateNoteToolbarState();
+            return;
+          }
+
+          let afterHtml = '';
+          if (textEl.contains(range.endContainer)) {
+            range.deleteContents();
+            const afterRange = document.createRange();
+            afterRange.setStart(range.endContainer, range.endOffset);
+            afterRange.selectNodeContents(textEl);
+            afterRange.setStart(range.endContainer, range.endOffset);
+            const frag = afterRange.extractContents();
+            const tmp = document.createElement('div');
+            tmp.appendChild(frag);
+            afterHtml = tmp.innerHTML === '<br>' ? '' : tmp.innerHTML;
+            if (!textEl.textContent.trim() && !textEl.querySelector('br')) {
+              textEl.innerHTML = '<br>';
+            }
+          }
+
+          const newRow = createNoteCheckItem(afterHtml, false);
+          checkItem.after(newRow);
+          placeCaretInElement(newRow.querySelector('.note-check-text'), false);
+          updateNoteToolbarState();
+          return;
+        }
+
+        if (e.key === 'Backspace' && range.collapsed && textEl.contains(range.startContainer)) {
+          const beforeRange = document.createRange();
+          beforeRange.setStart(textEl, 0);
+          beforeRange.setEnd(range.startContainer, range.startOffset);
+          if (beforeRange.toString().length === 0 && !beforeRange.cloneContents().querySelector('br')) {
+            e.preventDefault();
+            const plainDiv = document.createElement('div');
+            plainDiv.innerHTML = (textEl.innerHTML && textEl.innerHTML.trim()) ? textEl.innerHTML : '<br>';
+            checkItem.replaceWith(plainDiv);
+            placeCaretInElement(plainDiv, false);
+            updateNoteToolbarState();
+          }
         }
       });
 
@@ -6470,7 +6685,7 @@
       });
 
       editorEl.addEventListener('input', () => {
-        if (editorEl.textContent.trim() === '' && !editorEl.querySelector('li')) {
+        if (editorEl.textContent.trim() === '' && !editorEl.querySelector('li, .note-check-item')) {
           editorEl.innerHTML = '';
         }
         updateNoteToolbarState();
@@ -6480,6 +6695,28 @@
       editorEl.addEventListener('mouseup', updateNoteToolbarState);
       document.addEventListener('selectionchange', () => {
         if (document.activeElement === editorEl) updateNoteToolbarState();
+      });
+    }
+
+    const fsContentEl = document.getElementById('noteFsContent');
+    if (fsContentEl) {
+      fsContentEl.addEventListener('change', (e) => {
+        const cb = e.target.closest('.note-checkbox');
+        if (!cb || !noteFsActiveId) return;
+        if (cb.checked) cb.setAttribute('checked', '');
+        else cb.removeAttribute('checked');
+        const row = cb.closest('.note-check-item');
+        if (row) row.classList.toggle('is-checked', cb.checked);
+
+        const note = (state.notes || []).find(n => n.id === noteFsActiveId);
+        if (!note) return;
+        const fsBody = document.querySelector('.note-fs-body');
+        const prevTop = fsBody ? fsBody.scrollTop : 0;
+        note.content = sanitizeNoteHtml(fsContentEl.innerHTML);
+        note.updatedAt = getTodayStr();
+        saveState();
+        renderNotes();
+        if (fsBody) fsBody.scrollTop = prevTop;
       });
     }
 

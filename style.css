@@ -7193,3 +7193,57 @@ input[type="date"] {
 #briefingUnifiedList .unified-row.is-sub-expanded .unified-sub-line {
   display: block;
 }
+
+/* ==================== 04 線上筆記本：核取方塊清單（對齊 30px 橫線 ＋ 全螢幕互動） ==================== */
+.note-book-editor .note-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 30px;
+  line-height: 30px;
+}
+
+.note-book-editor .note-checkbox {
+  width: 16px;
+  height: 16px;
+  margin-top: 7px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.note-book-editor .note-check-text {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  line-height: 30px;
+}
+
+.note-book-editor .note-check-item.is-checked .note-check-text,
+.note-fs-content .note-check-item.is-checked .note-check-text {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.note-fs-content .note-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 2px 0;
+}
+
+.note-fs-content .note-checkbox {
+  width: 18px;
+  height: 18px;
+  margin-top: calc((var(--note-fs-size, 16px) * 1.95 - 18px) / 2);
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.note-fs-content .note-check-text {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
