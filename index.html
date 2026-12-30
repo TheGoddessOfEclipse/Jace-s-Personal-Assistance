@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Iansui&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=47" />
+  <link rel="stylesheet" href="style.css?v=48" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -1277,6 +1277,7 @@
         <div class="gb-subtabs" role="tablist">
           <button type="button" class="gb-subtab active" data-gb-tab="grades">平時成績</button>
           <button type="button" class="gb-subtab" data-gb-tab="homework">作業繳交</button>
+          <button type="button" class="gb-subtab" data-gb-tab="analytics">數據統計</button>
         </div>
       </div>
       <div class="overview-topbar-right">
@@ -1305,6 +1306,7 @@
         <button type="button" id="gbScrollRightBtn" class="gb-hscroll-btn" title="向右移動" aria-label="向右移動">▶</button>
       </div>
       <div id="gbTableContainer" class="gb-table-container"></div>
+      <div id="gbAnalyticsContainer" class="gb-analytics-container hidden"></div>
     </div>
   </div>
 
@@ -1764,6 +1766,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script type="module" src="script.js?v=64"></script>
+  <script type="module" src="script.js?v=65"></script>
 </body>
 </html>

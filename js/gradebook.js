@@ -21,8 +21,12 @@ import {
   isHwStatusRedLight,
   ensureClassGradebook
 } from './state.js';
+import {
+  renderGradebookAnalytics,
+  destroyGradebookAnalyticsCharts
+} from './gradebookAnalytics.js?v=1';
 
-let currentGbTab = 'grades'; // 'grades' | 'homework'
+let currentGbTab = 'grades'; // 'grades' | 'homework' | 'analytics'
 let editingGradeColId = null;
 let editingHwColId = null;
 let lastGbViewportWidth = window.innerWidth;
@@ -346,10 +350,21 @@ export function closeGradebook() {
   editingGradeColId = null;
   editingHwColId = null;
   activeAlertStudentId = null;
+  destroyGradebookAnalyticsCharts();
   const overlay = document.getElementById('gradebookOverlay');
   if (overlay) overlay.classList.add('hidden');
   if (!app.ui.isOverviewOpen && !app.ui.isNoteFsOpen) {
     document.body.classList.remove('is-overview-open');
+  }
+}
+
+function openAlertOrEditStudent(stu) {
+  const gb = ensureClassGradebook(getActiveClass());
+  const details = getStudentAlertDetails(gb, stu.id);
+  if (details.totalAlertRecords > 0) {
+    openGbStudentAlertModal(stu);
+  } else {
+    openGbEditStudentModal(stu);
   }
 }
 
@@ -1322,11 +1337,20 @@ export function renderGradebook(resetScroll = false) {
     btn.classList.toggle('active', btn.dataset.gbTab === currentGbTab);
   });
 
+  const isAnalytics = currentGbTab === 'analytics';
+  const analyticsContainer = document.getElementById('gbAnalyticsContainer');
+  container.classList.toggle('hidden', isAnalytics);
+  if (analyticsContainer) analyticsContainer.classList.toggle('hidden', !isAnalytics);
+
   const sortSelect = document.getElementById('gbSortSelect');
-  if (sortSelect) sortSelect.value = gb.sortBy || 'seat_asc';
+  if (sortSelect) {
+    sortSelect.value = gb.sortBy || 'seat_asc';
+    sortSelect.classList.toggle('hidden', isAnalytics);
+  }
 
   const addColBtn = document.getElementById('gbAddColumnBtn');
   if (addColBtn) {
+    addColBtn.classList.toggle('hidden', isAnalytics);
     addColBtn.textContent = currentGbTab === 'grades' ? '＋ 新增成績欄' : '＋ 新增作業欄';
   }
   const statusModalBtn = document.getElementById('gbOpenStatusModalBtn');
@@ -1343,13 +1367,40 @@ export function renderGradebook(resetScroll = false) {
 
   const hintEl = document.getElementById('gbHintText');
   if (hintEl) {
-    hintEl.textContent = currentGbTab === 'grades'
-      ? (editingGradeColId
-        ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」、填寫備註，或點「⚙ 考試資訊」調整及格標準'
-        : '提示：名字亮紅燈代表有缺交或未達標項目（點擊名字可查看明細或手動關燈）｜點「✎ 編輯」可修改成績')
-      : '提示：名字亮紅燈代表有缺交或未達標項目（點擊名字可查看明細或手動關燈）｜選擇「未繳交」會展開原因欄';
+    hintEl.textContent = isAnalytics
+      ? '提示：可自由勾選考試與最多 20 位學生生成對比圖表（20 色區分）｜點擊學生姓名或象限圓點可查看明細'
+      : (currentGbTab === 'grades'
+        ? (editingGradeColId
+          ? '編輯模式中：可輸入原始分數、登記「未到考」或「補考」、填寫備註，或點「⚙ 考試資訊」調整及格標準'
+          : '提示：名字亮紅燈代表有缺交或未達標項目（點擊名字可查看明細或手動關燈）｜點「✎ 編輯」可修改成績')
+        : '提示：名字亮紅燈代表有缺交或未達標項目（點擊名字可查看明細或手動關燈）｜選擇「未繳交」會展開原因欄');
   }
 
+  if (isAnalytics) {
+    const bar = document.getElementById('gbHScrollBar');
+    if (bar) bar.classList.add('hidden');
+    if (analyticsContainer) {
+      if (resetScroll) analyticsContainer.scrollTop = 0;
+      renderGradebookAnalytics(analyticsContainer, {
+        cls,
+        gb,
+        helpers: {
+          getColPassScore,
+          parseNumericScore,
+          getScoreMeta,
+          getEffectiveScore,
+          computeStudentAverage,
+          computeStudentPassThreshold,
+          getStudentAlertDetails,
+          getSortedGradebookStudents,
+          openAlertOrEditStudent
+        }
+      });
+    }
+    return;
+  }
+
+  destroyGradebookAnalyticsCharts();
   container.innerHTML = '';
 
   if (gb.students.length === 0) {
@@ -2070,7 +2121,8 @@ export function initGradebook() {
     const cls = getActiveClass();
     const clsEl = document.getElementById('gbExportClassName');
     if (clsEl) clsEl.textContent = cls.name;
-    const radio = document.querySelector(`input[name="gbExportScope"][value="${currentGbTab}"]`);
+    const defaultScope = currentGbTab === 'homework' ? 'homework' : 'grades';
+    const radio = document.querySelector(`input[name="gbExportScope"][value="${defaultScope}"]`);
     if (radio) radio.checked = true;
     openModal('gbExportModal');
   });

@@ -14,7 +14,7 @@ import { initTeaching, renderTeaching, closeScheduleOverview } from './js/teachi
 import { initTodo, renderTodos } from './js/todo.js';
 import { initEvents, renderEvents, syncCalendarToToday } from './js/events.js';
 import { initNotes, renderNotes, closeNoteFullscreen } from './js/notes.js';
-import { initGradebook, renderGradebook, closeGradebook } from './js/gradebook.js';
+import { initGradebook, renderGradebook, closeGradebook } from './js/gradebook.js?v=2';
 import { initWorklog, renderWorklog, refreshWorklogDefaultDatesIfPreset } from './js/worklog.js';
 
 let lastKnownDate = getTodayStr();
